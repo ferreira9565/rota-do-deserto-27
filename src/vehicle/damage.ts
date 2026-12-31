@@ -16,9 +16,13 @@ export class Damage {
   enabled = false;
   /** Multiplicador da dificuldade. */
   severity = 1;
+  /** Robustez do veículo. */
+  tough = 1;
   readonly parts: Record<Part, number> = { suspensao: 0, motor: 0, direcao: 0 };
   /** Saúde de cada pneu, 1 a 0; a zero está furado. */
   readonly tyres = [1, 1, 1, 1];
+  /** Cada pneu gasta-se ao seu ritmo: os furos não vêm todos ao mesmo tempo. */
+  readonly wear = [1, 0.8, 1.15, 0.9];
   spares = SPARES;
   /** Temperatura do motor em °C. */
   temp = 80;
@@ -36,6 +40,11 @@ export class Damage {
     this.last = '';
   }
 
+  /** Sorteia o desgaste relativo dos pneus. */
+  shuffleWear(rng: () => number) {
+    for (let i = 0; i < 4; i++) this.wear[i] = 0.6 + rng() * 0.9;
+  }
+
   isFlat(i: number) {
     return this.tyres[i] <= 0;
   }
@@ -47,7 +56,7 @@ export class Damage {
 
   private hurt(p: Part, amount: number) {
     if (!this.enabled || amount <= 0) return;
-    const was = this.parts[p], now = (this.parts[p] = Math.min(1, was + amount * this.severity));
+    const was = this.parts[p], now = (this.parts[p] = Math.min(1, was + (amount * this.severity) / this.tough));
     for (const [lim, txt] of [[0.3, 'com folga'], [0.6, 'danificad'], [0.9, 'quase partid']] as const)
       if (was < lim && now >= lim) {
         const end = lim === 0.3 ? '' : p === 'motor' ? 'o' : 'a';
@@ -86,8 +95,8 @@ export class Damage {
       if (!w.grounded || this.isFlat(i)) return;
       const hard = w.w[S.pedra] + w.w[S.gravilha] * 0.07;
       const v = Math.abs(w.vLong), over = clamp(w.load / nominal - 1.4, 0, 2.5);
-      const rate = hard * PUNCTURE[pressure] * (Math.max(0, v - 13) * 0.0022 + over * v * 0.0035 + (Math.abs(w.vLat) + Math.abs(w.slip)) * 0.0035);
-      this.tyres[i] = Math.max(0, this.tyres[i] - rate * this.severity * dt);
+      const rate = 0.17 * hard * PUNCTURE[pressure] * (Math.max(0, v - 13) * 0.0022 + over * v * 0.0035 + (Math.abs(w.vLat) + Math.abs(w.slip)) * 0.0035);
+      this.tyres[i] = Math.max(0, this.tyres[i] - rate * this.wear[i] * this.severity * dt);
       if (this.isFlat(i)) this.events.push(`Furo: ${['dianteira esquerda', 'dianteira direita', 'traseira esquerda', 'traseira direita'][i]}`);
     });
     const goal = 72 + 52 * rpmFrac * rpmFrac * throttle + slip * 3.2 - Math.min(speed, 35) * 0.34;

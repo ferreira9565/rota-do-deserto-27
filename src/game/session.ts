@@ -3,7 +3,7 @@ import type { EngineSound } from '../audio/engineSound';
 import { CameraRig, CAMERAS } from '../core/cameras';
 import type { Action, Input } from '../core/input';
 import type { Difficulty } from '../data/difficulty';
-import { PRESSURES, SURFACES, type Pressure } from '../data/surfaces';
+import { PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
 import { Dust } from '../fx/dust';
 import { Trails } from '../fx/trails';
@@ -11,6 +11,8 @@ import { Copilot } from '../nav/copilot';
 import { Navigator } from '../nav/navigator';
 import { angleDiff, bearing, spokenNote } from '../nav/notes';
 import { RoadbookView } from '../nav/roadbookView';
+import { earlierTracks, Ghost, PaceProfile, type GhostInfo } from '../rally/ghosts';
+import type { CarState, Row } from '../rally/rally';
 import { PENALTY, StageRun } from '../rally/stageRun';
 import { LapTimer } from '../training/lap';
 import { DigGame } from '../ui/dig';
@@ -18,7 +20,7 @@ import { $, formatTime, type Hud } from '../ui/hud';
 import { Autopilot } from '../vehicle/autopilot';
 import type { Repair } from '../vehicle/damage';
 import { FIXED_DT, PhysicsWorld } from '../vehicle/physicsWorld';
-import { UltimateModel } from '../vehicle/ultimateModel';
+import { PLAYER_LIVERY, VehicleModel } from '../vehicle/vehicleModel';
 import { NO_INPUT, VehicleSim } from '../vehicle/vehicleSim';
 import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
@@ -28,6 +30,9 @@ import { StageTerrain } from '../world/stageTerrain';
 import { trainingMarkers } from '../world/stakes';
 import type { Terrain } from '../world/terrain';
 import { TerrainView } from '../world/terrainView';
+import { Water } from '../world/water';
+import { smoothstep } from '../core/math';
+import { makeRng } from '../core/rng';
 
 export interface SessionOpts {
   terrain: Terrain;
@@ -35,6 +40,13 @@ export interface SessionOpts {
   spec: VehicleSpec;
   level: Difficulty;
   voice: boolean;
+  voiceVolume?: number;
+  /** Estado mecânico à partida. */
+  car?: CarState;
+  /** Semente do desgaste dos pneus. */
+  wearSeed?: number;
+  /** Adversários: os que se veem, quantos já passaram e os tempos para os parciais. */
+  field?: { ghosts: GhostInfo[]; opened: number; rivals: Row[] };
   /** Piloto automático (demonstração e testes). */
   auto?: boolean;
   startAt?: number;
@@ -60,7 +72,17 @@ export class Session {
   private readonly stage: StageTerrain | null;
   private readonly lap: LapTimer | null = null;
   private readonly phys: PhysicsWorld;
-  private readonly model: UltimateModel;
+  private readonly model: VehicleModel;
+  private readonly ghosts: Ghost[] = [];
+  private readonly pace: PaceProfile | null = null;
+  private readonly water: Water | null = null;
+  private show: VehicleModel | null = null;
+  /** Intensidade da tempestade de areia, 0 a 1. */
+  private storm = 0;
+  private stormWarned = false;
+  /** Queda de mota: segundos até o piloto voltar a montar. */
+  private fallen = 0;
+  private halted = 0;
   private readonly sky: Sky;
   private readonly scatter: Scatter;
   private readonly dust = new Dust();
@@ -84,6 +106,7 @@ export class Session {
   private dustCol: THREE.Color;
   private rockDust = new THREE.Color('#b8a48c');
   private tint = new THREE.Color();
+  private spray = new THREE.Color('#e4eeee');
 
   static async create(o: SessionOpts, hud: Hud, sound: EngineSound, input: Input) {
     return new Session(o, hud, sound, input, await PhysicsWorld.create(o.terrain));
@@ -97,6 +120,11 @@ export class Session {
     this.sim = new VehicleSim(phys, spec);
     this.sim.damage.enabled = !!this.stage;
     this.sim.damage.severity = o.level.damage;
+    if (o.car) {
+      Object.assign(this.sim.damage.parts, o.car.parts);
+      o.car.tyres.forEach((t, i) => (this.sim.damage.tyres[i] = t));
+    }
+    if (o.wearSeed !== undefined) this.sim.damage.shuffleWear(makeRng(o.wearSeed));
     const s0 = o.startAt ?? (this.stage ? 6 : -9);
     this.start = track.pointAt(s0);
     this.lastS = Math.max(0, s0);
@@ -104,15 +132,27 @@ export class Session {
 
     this.sky = new Sky(this.scene, palette);
     this.ground = new TerrainView(terrain, palette);
-    this.scatter = new Scatter(terrain);
-    this.model = new UltimateModel(spec, this.sim.hardpointY);
-    this.trails = new Trails(this.sim.wheels.length, spec.wheelWidth);
-    this.rig = new CameraRig(terrain);
+    this.scatter = new Scatter(terrain, palette);
+    this.model = new VehicleModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true);
+    this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
+    this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
     this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
     this.scene.add(this.stage ? stageLandmarks(this.stage) : trainingMarkers(terrain));
 
     if (this.stage) {
+      this.water = new Water(this.stage, palette.skyTop);
+      this.scene.add(this.water.group);
+      if (o.field) {
+        const pace = (this.pace = new PaceProfile(this.stage));
+        const old = earlierTracks(this.stage, o.field.opened, spec);
+        if (old) this.scene.add(old);
+        o.field.ghosts.forEach((g, i) => {
+          const h = new Ghost(g, spec, pace, phys, i % 2 ? 1.2 : -1.1);
+          this.ghosts.push(h);
+          this.scene.add(h.model.root);
+        });
+      }
       this.run = new StageRun(this.stage);
       this.nav = new Navigator(this.stage.notes);
       this.nav.setTo(this.lastS);
@@ -125,7 +165,7 @@ export class Session {
       this.road.draw(this.run.state);
     } else this.lap = new LapTimer(track.length);
     $('hud').classList.toggle('etapa', !!this.stage);
-    this.copilot = new Copilot((t) => hud.caption(t), o.voice);
+    this.copilot = new Copilot((t) => hud.caption(t), o.voice, o.voiceVolume);
     this.auto = o.auto ? new Autopilot(track, this.sim, 0.92, (s) => this.stage?.safeSpeed(s) ?? Infinity) : null;
     this.dig = new DigGame(() => {
       this.sim.dugOut();
@@ -144,8 +184,26 @@ export class Session {
     return !!this.stage && (this.o.level.copilot || this.o.spec.copilot);
   }
 
+  /** Mostra outro veículo no menu, sem recarregar a etapa. */
+  preview(spec: VehicleSpec | null) {
+    if (this.show) {
+      this.scene.remove(this.show.root);
+      this.show.dispose();
+      this.show = null;
+    }
+    this.model.root.visible = !spec;
+    if (!spec) return;
+    this.show = new VehicleModel(spec, 0, PLAYER_LIVERY, false);
+    const p = this.start, t = this.o.terrain, h = (d: number) => t.height(p.x + p.dx * d, p.z + p.dz * d), a = h(1.5), b = h(-1.5);
+    this.show.root.position.set(p.x, (a + b) / 2 + spec.wheelRadius, p.z);
+    this.show.root.rotation.set(Math.atan2(a - b, 3), Math.atan2(-p.dx, -p.dz), 0, 'YXZ');
+    this.show.updateGhost(0, 0.3, 0);
+    this.scene.add(this.show.root);
+  }
+
   setRunning(on: boolean) {
     this.running = on;
+    if (on) this.preview(null);
     if (!on) this.copilot.stop();
     this.model.setInterior(on && this.rig.mode === 2);
     $('hud').classList.toggle('interior', this.rig.mode === 2);
@@ -188,14 +246,14 @@ export class Session {
   }
 
   private recover() {
-    if (this.countdown > 0) return;
+    if (this.countdown > 0 || this.fallen > 0) return;
     this.dig.close();
     this.cancelRepair();
     const p = this.o.terrain.track.pointAt(this.lastS);
     this.sim.place(p.x, p.z, p.dx, p.dz);
     this.pose(1);
     this.rig.snap(this.model.root);
-    const pen = this.run ? PENALTY.recover : TRAIN_PENALTY;
+    const pen = !this.run ? TRAIN_PENALTY : this.o.spec.bike ? PENALTY.recoverBike : PENALTY.recover;
     this.run?.penalize('Recuperação', pen);
     this.lap?.penalize(pen);
     if (this.nav) {
@@ -203,6 +261,69 @@ export class Session {
       this.nav.rewindSpeech();
     }
     this.hud.say(`De volta à pista: +${pen} s`);
+  }
+
+  /** Em demonstração, o piloto automático também cava, repara e recupera. */
+  private assist(dt: number) {
+    const { sim } = this;
+    if (this.dig.active) return this.dig.hit();
+    if (this.countdown > 0 || this.repair || this.fallen > 0) return;
+    this.halted = sim.speed < 1 || this.near.dist > 60 ? this.halted + dt : 0;
+    if (this.halted > 6) {
+      this.halted = 0;
+      this.recover();
+    } else if (sim.damage.nextRepair()?.label === 'Trocar roda' && sim.speed < 1) this.toggleRepair();
+  }
+
+  /** Queda da mota: perde-se tempo e a máquina sofre. */
+  private fall() {
+    const { sim } = this, c = sim.curr, a = (sim.heading * Math.PI) / 180, k = this.stage ? 0.07 * this.o.level.damage : 0;
+    sim.place(c.x, c.z, Math.sin(a), -Math.cos(a));
+    sim.damage.parts.direcao = Math.min(1, sim.damage.parts.direcao + k);
+    sim.damage.parts.suspensao = Math.min(1, sim.damage.parts.suspensao + k);
+    this.fallen = 7;
+    this.cancelRepair();
+    this.hud.say('Queda! Levantas a mota: 7 segundos perdidos', 5, true);
+  }
+
+  private updateWeather(dt: number) {
+    const w = this.stage?.stage.gen?.tempestade;
+    if (!w) return;
+    const f = this.lastS / this.stage!.track.length, e = 0.05;
+    const goal = smoothstep(w[0], w[0] + e, f) * (1 - smoothstep(w[1] - e, w[1], f));
+    this.storm += (goal - this.storm) * Math.min(1, dt * 0.5);
+    if (goal > 0.05 && !this.stormWarned) {
+      this.stormWarned = true;
+      this.hud.say('Tempestade de areia: segue o CAP e o conta-quilómetros', 4, true);
+    }
+    this.sky.setStorm(this.storm);
+    if (this.storm < 0.05) return;
+    const r = Math.random, c = this.rig.cam.position;
+    for (let n = this.storm * 55 * dt; r() < n; n--)
+      this.dust.emit(c.x + (r() - 0.7) * 46, c.y + (r() - 0.35) * 7, c.z + (r() - 0.5) * 46, 17 + r() * 8, r() - 0.5, 5, 6 + r() * 5, 1.5, 0.22 * this.storm, this.dustCol);
+  }
+
+  private updateRivals(dt: number) {
+    if (!this.ghosts.length || !this.run) return;
+    const ps = this.near.dist < 60 ? this.near.s : NaN, at = this.model.root.position;
+    const t = this.countdown > 0 ? 0 : this.run.time;
+    for (const g of this.ghosts) {
+      g.update(t, dt, ps, this.near.side, at, this.dust, this.dustCol);
+      const d = ps - g.s;
+      if (!g.model.root.visible || Math.abs(d) < 6 || Number.isNaN(d)) continue;
+      const behind = d > 0;
+      if (g.behind !== null && behind !== g.behind && Math.abs(d) < 80) this.hud.say(behind ? `Passaste ${g.info.nome}` : `${g.info.nome} passou por ti`, 2.4);
+      g.behind = behind;
+    }
+  }
+
+  /** Classificação virtual num ponto do percurso. */
+  private split(s: number): string {
+    const f = this.o.field;
+    if (!f || !this.pace) return '';
+    const k = this.pace.frac(s), mine = this.run!.total, times = f.rivals.filter((r) => !r.out).map((r) => r.t * k).sort((a, b) => a - b);
+    const pos = times.filter((t) => t < mine).length + 1, gap = mine - times[0];
+    return `. ${pos}.º, ${gap < 0 ? '−' : '+'}${formatTime(Math.abs(gap))}`;
   }
 
   private toggleRepair() {
@@ -226,7 +347,11 @@ export class Session {
   private emitDust(dt: number) {
     const v = this.sim.body.linvel(), go = Math.hypot(v.x, v.z), r = Math.random;
     for (const w of this.sim.wheels) {
-      if (!w.grounded || w.dust === 0) continue;
+      if (!w.grounded) continue;
+      if (w.w[S.agua] > 0.4 && go > 2)
+        for (let n = Math.min(3, go * 2 * dt); r() < n; n--)
+          this.dust.emit(w.contact.x, w.contact.y + 0.2, w.contact.z, v.x * 0.4 + (r() - 0.5) * 5, 2 + go * 0.12 * r(), v.z * 0.4 + (r() - 0.5) * 5, 0.9 + r() * 0.8, 0.7, 0.6, this.spray);
+      if (w.dust === 0) continue;
       const work = Math.abs(w.slip) * 0.9 + Math.abs(w.vLat) * 0.8;
       if (go < 2 && work < 1.5) continue;
       for (let n = Math.min(5, (go * 1.7 + work * 7) * w.dust * dt); r() < n; n--) {
@@ -241,7 +366,7 @@ export class Session {
     }
   }
 
-  private simulate(dt: number) {
+  simulate(dt: number) {
     const { sim, phys, hud, run, nav } = this;
     if (this.countdown > 0) {
       const was = Math.ceil(this.countdown);
@@ -253,9 +378,11 @@ export class Session {
         this.sound.beep(now > 0 ? 520 : 880, now > 0 ? 0.12 : 0.4);
       }
     }
-    const blocked = this.countdown > 0 || this.dig.active || !!this.repair;
+    this.fallen = Math.max(0, this.fallen - dt);
+    const blocked = this.fallen > 0 || this.countdown > 0 || this.dig.active || !!this.repair;
     const drive = blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? this.auto.drive() : this.input.read(dt);
     this.dig.update(dt);
+    if (this.auto) this.assist(dt);
     this.acc += dt;
     while (this.acc >= FIXED_DT) {
       this.acc -= FIXED_DT;
@@ -286,7 +413,7 @@ export class Session {
       nav.advance(sim.forwardSpeed * dt);
       for (const e of run.update(sim.curr.x, sim.curr.z, sim.speed * 3.6, dt)) {
         if (e.tipo === 'waypoint') {
-          hud.say(`Waypoint ${e.n} de ${e.total} validado`, 1.8);
+          hud.say(`Waypoint ${e.n} de ${e.total}${this.split(this.stage!.waypoints[e.n - 1].s)}`, 2.4);
           this.sound.beep(980, 0.14);
           if (this.o.level.autoSync) nav.setTo(this.stage!.waypoints[e.n - 1].s);
         } else if (e.tipo === 'falhado') hud.say(`Waypoint ${e.n} falhado: +${PENALTY.waypoint} s`, 3.5, true);
@@ -332,8 +459,12 @@ export class Session {
       this.digHinted = true;
     }
     if (!sim.stuck) this.digHinted = false;
-    if (sim.upsideDown > 1.5) hud.say('Capotaste. Recupera com R ou com o botão', 1, true);
+    if (this.o.spec.bike) {
+      if (this.fallen <= 0 && (hit > 8.5 || sim.upsideDown > 0.5)) this.fall();
+    } else if (sim.upsideDown > 1.5) hud.say('Capotaste. Recupera com R ou com o botão', 1, true);
     this.emitDust(dt);
+    this.updateRivals(dt);
+    this.updateWeather(dt);
     this.trails.update(sim);
   }
 
@@ -347,14 +478,15 @@ export class Session {
     if (state === 'menu') {
       this.menuT += dt;
       const a = Math.atan2(-this.start.dx, -this.start.dz) + Math.PI + 0.75 + Math.sin(this.menuT * 0.12) * 0.25;
-      const c = model.root.position, wide = rig.cam.aspect > 1.3 ? 1 : 0;
-      rig.cam.position.set(c.x + Math.sin(a) * 6.4, c.y + 1.25, c.z + Math.cos(a) * 6.4);
+      const c = model.root.position, wide = rig.cam.aspect > 1.3 ? 1 : 0, far = (this.show?.spec ?? this.o.spec).camera.dist * 0.97;
+      rig.cam.position.set(c.x + Math.sin(a) * far, c.y + 1.25, c.z + Math.cos(a) * far);
       rig.cam.lookAt(c.x + Math.cos(a) * -2.3 * wide, c.y + 0.75, c.z + Math.sin(a) * 2.3 * wide);
     } else if (state === 'drive') {
       let rough = 0;
       if (sim.airTime === 0) sim.surface.forEach((w, i) => (rough += w * SURFACES[i].rough));
       rig.update(model.root, sim.body.linvel(), sim.speed, rough, dt);
     }
+    this.water?.update(dt);
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z);
     this.sky.update(rig.cam.position, model.root.position);
@@ -374,7 +506,7 @@ export class Session {
       }
       model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, sim.gear < 0 ? 'R' : String(sim.gear + 1));
     }
-    this.sound.update(sim, state !== 'drive');
+    this.sound.update(sim, state !== 'drive', this.storm);
   }
 
   dispose() {

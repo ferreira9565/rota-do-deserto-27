@@ -22,6 +22,7 @@ function slab(surface: number, slopeDeg = 0): Terrain {
     },
     trackMark: () => 0,
     boulders: () => [],
+    trees: () => [],
     houses: [],
     palms: [],
   };

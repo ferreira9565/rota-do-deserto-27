@@ -1,15 +1,16 @@
-import { clamp01, lerp, smoothstep } from '../core/math';
+import { clamp, clamp01, lerp, smoothstep } from '../core/math';
 import { Noise2 } from '../core/noise';
 import { hashCell, makeRng, type Rng } from '../core/rng';
-import { trackLength, type Biome, type StageData, type StageGen } from '../data/stages';
+import { BIOMES, trackLength, type Biome, type StageData, type StageGen } from '../data/stages';
 import { N_SURF, S, type Weights } from '../data/surfaces';
 import { angleDiff, bearing, HAZARD_SPEED, type Hazard, type Level, type Note, type Waypoint, type Zone } from '../nav/notes';
 import { duneField } from './dunes';
-import { CHUNK, type Boulder, type House, type Palm, type Terrain } from './terrain';
+import { CHUNK, type Boulder, type House, type Palm, type Terrain, type Tree } from './terrain';
 import { Track, type Nearest } from './track';
 
-const HALF = 4.5;
 const FLAT = 22;
+/** Nível do mar no mundo do jogo. */
+export const SEA = -14;
 type P2 = [number, number];
 interface Junction { x: number; z: number; t: number; s: number; branches: Track[] }
 
@@ -28,7 +29,14 @@ export class StageTerrain implements Terrain {
   private near: Nearest = { dist: 0, s: 0, side: 0 };
   private nearB: Nearest = { dist: 0, s: 0, side: 0 };
   private d = { h: 0, crest: 0 };
-  private bw: Record<Biome, number> = { vale: 0, erg: 0, reg: 0 };
+  private bw = Object.fromEntries(BIOMES.map((b) => [b, 0])) as Record<Biome, number>;
+  /** Afastamento lateral à linha de base, calculado por progress(). */
+  private lateral = 0;
+  private readonly half: number;
+  private readonly marca: number;
+  private readonly walls: boolean;
+  private readonly limits: { ate: number; tipo: Biome }[];
+  private mesaAt: { x: number; z: number } | null = null;
   private junctions: Junction[] = [];
   private branches: Track[] = [];
   private radius = 1200;
@@ -42,8 +50,18 @@ export class StageTerrain implements Terrain {
     this.gen = g;
     this.seed = g.seed;
     this.n = new Noise2(g.seed);
+    this.half = g.largura ?? 4.5;
+    this.marca = g.marca ?? 1;
+    this.walls = g.biomas.some((b) => b.tipo === 'desfiladeiro');
+    // em circuito, o vazio entre a chegada e a partida volta ao primeiro bioma
+    const gap = (Math.PI * 2 - this.arc) / 2 / this.arc;
+    this.limits = g.forma === 'circuito' ? [...g.biomas.slice(0, -1), { ate: 1 + gap * 0.6, tipo: g.biomas[g.biomas.length - 1].tipo }, { ate: 9, tipo: g.biomas[0].tipo }] : g.biomas;
     this.a0 = ((g.rumo - 90) * Math.PI) / 180;
     this.track = this.layout(trackLength(stage));
+    if (g.mesa !== undefined) {
+      const b = this.basePoint(g.mesa);
+      this.mesaAt = { x: b.x + b.nx * 390, z: b.z + b.nz * 390 };
+    }
     this.makeZones();
     this.makeHazards();
     this.makeProfile();
@@ -70,10 +88,12 @@ export class StageTerrain implements Terrain {
     if (this.gen.forma === 'circuito') {
       let a = Math.atan2(x, -z) - this.a0;
       const gap = (Math.PI * 2 - this.arc) / 2;
+      this.lateral = Math.hypot(x, z) - this.radius;
       a = ((((a + gap) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - gap;
       return a / this.arc;
     }
     const a = (this.gen.rumo * Math.PI) / 180;
+    this.lateral = x * Math.cos(a) + z * Math.sin(a);
     return (x * Math.sin(a) - z * Math.cos(a)) / (this.radius * this.arc);
   }
 
@@ -86,14 +106,14 @@ export class StageTerrain implements Terrain {
     this.radius = (target * 0.94) / this.arc;
     for (let it = 0; it < 7; it++) {
       const rng = makeRng(this.seed + 1);
-      const count = Math.round(target / 385);
+      const count = Math.round(target / (this.gen.troco ?? 385));
       const pts: { p: P2; t: number }[] = [];
       let side = rng() < 0.5 ? -1 : 1;
       for (let i = 0; i <= count; i++) {
         const end = i === 0 || i === count;
         const t = clamp01((i + (end ? 0 : (rng() - 0.5) * 0.36)) / count);
         const erg = this.biomeAt(t) === 'erg';
-        const off = (55 + rng() * 85) * side * (erg ? 0.9 : 1);
+        const cv = this.gen.curva ?? 140, off = cv * (0.4 + rng() * 0.6) * side * (erg ? 0.9 : 1);
         if (rng() < 0.78) side = -side;
         const b = this.basePoint(t), o = end ? 0 : off;
         pts.push({ p: [b.x + b.nx * o, b.z + b.nz * o], t });
@@ -104,9 +124,9 @@ export class StageTerrain implements Terrain {
         const a = pts[i - 1].p, b = pts[i].p, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
         const at = (d: number, w = 0): P2 => [a[0] + ux * d - uz * w, a[1] + uz * d + ux * w];
-        const erg = this.biomeAt((pts[i].t + pts[i - 1].t) / 2) === 'erg', CUT = 30;
+        const erg = this.biomeAt((pts[i].t + pts[i - 1].t) / 2) === 'erg', CUT = Math.min(30, (this.gen.troco ?? 385) * 0.17);
         if (i > 1) line.push(at(CUT));
-        const wob = erg ? 5 : 13, inner = Math.max(1, Math.round((l - 2 * CUT) / 95));
+        const wob = erg ? 5 : Math.min(13, l * 0.05), inner = Math.max(1, Math.round((l - 2 * CUT) / 95));
         for (let k = 1; k <= inner; k++) line.push(at(CUT + ((l - 2 * CUT) * k) / (inner + 1), (rng() - 0.5) * 2 * wob));
         if (i < pts.length - 1) {
           line.push(at(l - CUT));
@@ -117,7 +137,7 @@ export class StageTerrain implements Terrain {
           this.junctions.push({ x: j[0], z: j[1], t: pts[i].t, s: 0, branches: [] });
         } else line.push(b);
       }
-      track = new Track(line, false);
+      track = new Track(line, false, 4, this.walls ? 62 : 26);
       if (Math.abs(track.length / target - 1) < 0.004) break;
       this.radius *= 1 + (target / track.length - 1) * 1.05;
     }
@@ -136,9 +156,9 @@ export class StageTerrain implements Terrain {
     const want = [inn, inn + (angleDiff(out, inn) > 0 ? -58 : 58)];
     let made = 0;
     want.forEach((w, i) => {
-      if (made > 0 && rng() < 0.6) return;
+      if (made > 0 && rng() < (this.gen.falsas ? 0.3 : 0.6)) return;
       if (Math.abs(angleDiff(w, out)) < 30 || (i === 1 && rng() < 0.35)) return;
-      const len = 240 + rng() * 160, bend = (rng() - 0.5) * 0.7;
+      const len = this.gen.falsas ? 420 + rng() * 330 : 200 + rng() * 160, bend = (rng() - 0.5) * 0.7;
       const pts: P2[] = [];
       for (let k = 0; k <= 5; k++) {
         const h = (w * Math.PI) / 180 + bend * (k / 5), d = (len * k) / 5;
@@ -157,7 +177,7 @@ export class StageTerrain implements Terrain {
       let best = this.track.length * v.t, bd = Infinity;
       for (let i = 1; i < this.junctions.length; i++) {
         const a = this.junctions[i - 1].s, b = this.junctions[i].s, m = (a + b) / 2;
-        if (b - a > 330 && Math.abs(m - v.t * this.track.length) < bd) {
+        if (b - a > 300 && Math.abs(m - v.t * this.track.length) < bd) {
           bd = Math.abs(m - v.t * this.track.length);
           best = m;
         }
@@ -168,16 +188,19 @@ export class StageTerrain implements Terrain {
 
   private makeHazards() {
     const rng = makeRng(this.seed + 3), L = this.track.length;
+    const gapN = Math.min(85, (this.gen.troco ?? 385) * 0.36);
     const stops = [0, ...this.junctions.map((j) => j.s), L];
     for (let i = 1; i < stops.length; i++) {
-      const a = stops[i - 1] + (i === 1 ? 160 : 85), b = stops[i] - (i === stops.length - 1 ? 130 : 85);
+      const a = stops[i - 1] + (i === 1 ? 160 : gapN), b = stops[i] - (i === stops.length - 1 ? 130 : gapN);
       const r = rng(), u = rng(), v = rng(), m = (a + b) / 2;
-      if (b - a < 60 || this.zones.some((z) => m > z.from - 160 && m < z.to + 160)) continue;
+      if (b - a < 40 || this.zones.some((z) => m > z.from - 160 && m < z.to + 160)) continue;
       const s = lerp(a, b, u);
       const p = this.track.pointAt(s), biome = this.biomeAt(this.progress(p.x, p.z));
       if (biome === 'erg') continue;
+      const wet = this.gen.agua && r < 0.5;
       const level = (v < 0.38 ? 1 : v < 0.76 ? 2 : 3) as Level;
-      const kind = biome === 'vale' ? (r < 0.42 ? 'oued' : r < 0.72 ? 'vala' : 'lomba') : r < 0.38 ? 'pedras' : r < 0.74 ? 'vala' : 'lomba';
+      const soft = biome === 'vale' || biome === 'dunetas' || biome === 'desfiladeiro' || biome === 'costa';
+      const kind = wet ? 'agua' : soft ? (r < 0.42 ? 'oued' : r < 0.72 ? 'vala' : 'lomba') : r < 0.38 ? 'pedras' : r < 0.74 ? 'vala' : 'lomba';
       this.addHazard({ s, kind, level });
     }
   }
@@ -219,10 +242,11 @@ export class StageTerrain implements Terrain {
     const found: { s: number; v: number }[] = [];
     for (let i = 20; i < h.length - 40; i++) {
       const p = this.track.pointAt(i * st);
-      if (this.biomes(p.x, p.z).erg < 0.5) continue;
+      const bw = this.biomes(p.x, p.z);
+      if (bw.erg + bw.dunetas < 0.5) continue;
       if ((h[i] - h[i - 3]) - (h[i + 3] - h[i]) < 0.5) continue; // só pontos convexos
       const v = safeJump(h, i, st);
-      if (v < 27) found.push({ s: i * st, v });
+      if (v < 31) found.push({ s: i * st, v });
     }
     found.sort((a, b) => a.v - b.v);
     const kept: Hazard[] = [];
@@ -240,7 +264,7 @@ export class StageTerrain implements Terrain {
       const erg = this.biomeAt(j.t) === 'erg';
       const a = t.pointAt(j.s - 36), b = t.pointAt(j.s + 36), nx = this.junctions[i + 1] ?? { ...t.pointAt(L), branches: [] };
       const inn = bearing(a.dx, a.dz), cap = bearing(nx.x - j.x, nx.z - j.z);
-      const wp = erg || i % 2 === 1;
+      const wp = erg || i % ((this.gen.troco ?? 385) < 180 ? 4 : 2) === 1;
       if (wp) this.waypoints.push({ s: j.s, x: j.x, z: j.z, r: erg ? 55 : 40 });
       notes.push({
         s: j.s, kind: erg ? 'rumo' : 'cruzamento', cap: Math.round(cap) % 360, turn: angleDiff(bearing(b.dx, b.dz), inn),
@@ -258,8 +282,9 @@ export class StageTerrain implements Terrain {
       notes.push({ s: z.to, kind: 'fz', cap: capAt(z.to), turn: 0, danger: 0, offroad: false, branches: [] });
     }
     notes.push({ s: L, kind: 'chegada', cap: capAt(L - 14), turn: 0, danger: 0, offroad: false, wp: this.waypoints.length, branches: [] });
+    const near = Math.min(45, (this.gen.troco ?? 385) * 0.25);
     for (const h of this.hazards) {
-      const close = notes.find((q) => Math.abs(q.s - h.s) < 45);
+      const close = notes.find((q) => Math.abs(q.s - h.s) < near);
       if (!close) {
         const p = t.pointAt(h.s);
         notes.push({ s: h.s, kind: 'perigo', cap: capAt(h.s), turn: 0, danger: h.level, hazard: h.kind, offroad: this.biomes(p.x, p.z).erg > 0.5, branches: [] });
@@ -299,8 +324,8 @@ export class StageTerrain implements Terrain {
 
   private biomes(x: number, z: number) {
     const t = this.progress(x, z) + this.n.get(x / 170 + 4, z / 170) * 0.011 + this.n.get(x / 55, z / 55 + 8) * 0.003;
-    const b = this.bw, L = this.gen.biomas, e = 0.012;
-    b.vale = b.erg = b.reg = 0;
+    const b = this.bw, L = this.limits, e = 0.012;
+    for (const k of BIOMES) b[k] = 0;
     let left = 1;
     for (let i = 0; i < L.length; i++) {
       const k = i === L.length - 1 ? 1 : 1 - smoothstep(L[i].ate - e, L[i].ate + e, t);
@@ -318,8 +343,9 @@ export class StageTerrain implements Terrain {
   }
 
   private base(x: number, z: number): number {
-    const n = this.n, { vale, erg, reg } = this.biomes(x, z);
-    let h = n.fbm(x / 700, z / 700, 3) * 24;
+    const n = this.n, bw = this.biomes(x, z), lat = this.lateral;
+    const { vale, erg, reg, algarve, rekkam, planalto, dunetas, desfiladeiro, costa } = bw;
+    let h = n.fbm(x / 700, z / 700, 3) * 24 * (1 - costa * 0.96);
     if (vale > 0) {
       // montículos presos pela erva-camelo
       const tuft = Math.max(0, n.get(x / 8.5, z / 8.5) - 0.12);
@@ -332,6 +358,29 @@ export class StageTerrain implements Terrain {
     if (erg > 0) {
       duneField(n, x, z, this.gen.dunas, this.d);
       h += erg * this.d.h;
+    }
+    if (algarve > 0) h += algarve * (n.get(x / 150, z / 150) * 9 + n.get(x / 52, z / 52) * 2.6 + n.get(x / 13, z / 13) * 0.25);
+    if (rekkam > 0) {
+      const r = 1 - Math.abs(n.get(x / 210, z / 210 + 3)), m = smoothstep(0.12, 0.34, n.get(x / 260 + 20, z / 260));
+      h += rekkam * (r * r * 7 + m * 11 + n.get(x / 29, z / 29) * 1 + n.get(x / 9.5, z / 9.5) * 0.26);
+    }
+    if (planalto > 0) h += planalto * (n.get(x / 240, z / 240) * 3 + n.get(x / 60, z / 60) * 0.6 + n.get(x / 17, z / 17) * 0.12);
+    if (dunetas > 0) {
+      duneField(n, x * 1.9, z * 1.9, 4, this.d);
+      h += dunetas * this.d.h;
+    }
+    if (desfiladeiro > 0) h += desfiladeiro * (n.get(x / 70, z / 70) * 1.4 + n.get(x / 24, z / 24) * 0.4);
+    if (costa > 0) {
+      // praia inclinada para o mar (à esquerda de quem sobe), falésia baixa do lado de terra
+      const l = lat + n.get(x / 160, z / 160) * 24;
+      h += costa * (SEA + 2.6 + clamp(l, -400, 60) * 0.022 + smoothstep(120, 190, l) * (15 + n.get(x / 40, z / 40) * 3) + n.get(x / 31, z / 31) * 0.3);
+    }
+    if (this.mesaAt) {
+      const dx = x - this.mesaAt.x, dz = z - this.mesaAt.z, r = Math.hypot(dx, dz);
+      if (r < 330) {
+        const w = r + n.get(x / 40, z / 40) * 14, open = smoothstep(0.35, 0.8, Math.abs(Math.atan2(dz, dx) - 1.2));
+        h += 44 * smoothstep(110, 135, w) * (1 - smoothstep(205, 245, w)) * open + 9 * (1 - smoothstep(210, 320, w));
+      }
     }
     return h;
   }
@@ -348,38 +397,43 @@ export class StageTerrain implements Terrain {
       } else if (h.kind === 'lomba') {
         const w = 13 - i;
         if (d < w) y += [0.8, 1.25, 1.75][i] * Math.cos((d / w) * Math.PI * 0.5) ** 2;
-      } else if (h.kind === 'oued') {
-        const w = 17 + i * 3;
-        y -= [0.8, 1.2, 1.7][i] * (1 - smoothstep(w - 7 + i, w, d));
+      } else if (h.kind === 'oued' || h.kind === 'agua') {
+        const wet = h.kind === 'agua', w = wet ? 13 + i * 3 : 17 + i * 3;
+        y -= (wet ? [0.6, 0.85, 1.15] : [0.8, 1.2, 1.7])[i] * (1 - smoothstep(w - 10 + i, w, d));
       } else if (h.kind === 'pedras' && d < 26) y += this.n.get(s / 3.1, h.s) * (0.1 + i * 0.05) * (1 - smoothstep(18, 26, d));
     }
     return y;
   }
 
   height(x: number, z: number): number {
-    const h = this.base(x, z), erg = this.bw.erg;
+    let h = this.base(x, z);
+    const erg = this.bw.erg, wall = this.bw.desfiladeiro;
     const q = this.track.nearest(x, z, this.near);
+    if (wall > 0) h += wall * smoothstep(19, 52, q.dist + this.n.get(x / 23, z / 23) * 7) * (15 + this.n.get(x / 45, z / 45) * 5);
     if (q.dist > FLAT) return h;
-    const k = 1 - smoothstep(HALF, FLAT, q.dist);
+    const k = 1 - smoothstep(this.half, FLAT, q.dist);
     return lerp(h, this.track.heightAt(q.s), k * (1 - 0.3 * erg)) + this.hazardHeight(q.s) * k;
   }
 
   trackMark(x: number, z: number): number {
     const q = this.track.nearest(x, z, this.near);
     const edge = this.n.get(x / 7, z / 7) * 1.1;
+    const HALF = this.half;
     let m = q.dist < 9 ? 1 - smoothstep(HALF - 1.4, HALF + 1.2, q.dist + edge) : 0;
     if (m < 1)
       for (const b of this.branches) {
         const w = b.nearest(x, z, this.nearB);
         if (w.dist < 7) m = Math.max(m, (1 - smoothstep(HALF - 2, HALF + 0.6, w.dist + edge)) * (1 - smoothstep(0.65, 1, w.s / b.length)) * 0.9);
       }
-    return m > 0 ? m * (1 - this.biomes(x, z).erg) : 0;
+    if (m <= 0) return 0;
+    const b = this.biomes(x, z);
+    return m * this.marca * (1 - b.erg) * (1 - b.dunetas * 0.55) * (1 - b.costa * 0.6);
   }
 
   weights(x: number, z: number, out: Weights): Weights {
     for (let i = 0; i < N_SURF; i++) out[i] = 0;
     const mark = this.trackMark(x, z), n = this.n;
-    const { vale, erg, reg } = this.biomes(x, z);
+    const { vale, erg, reg, algarve, rekkam, planalto, dunetas, desfiladeiro, costa } = this.biomes(x, z), lat = this.lateral;
     if (vale > 0) {
       const soft = smoothstep(0.2, 0.5, n.get(x / 44 + 50, z / 44)) * (1 - mark * 0.75);
       const grav = smoothstep(0.05, 0.4, n.get(x / 70, z / 70 + 31)) * (1 - soft) * 0.8;
@@ -400,16 +454,49 @@ export class StageTerrain implements Terrain {
       out[S.areiaMole] += erg * soft;
       out[S.duna] += erg * (up - soft);
     }
+    if (algarve > 0) {
+      const stone = smoothstep(0.2, 0.55, n.get(x / 38, z / 38 + 12)) * (1 - mark * 0.6);
+      out[S.pedra] += algarve * stone;
+      out[S.gravilha] += algarve * (1 - stone);
+    }
+    if (rekkam > 0) {
+      const stone = smoothstep(-0.35, 0.2, n.get(x / 46, z / 46 + 12)) * (1 - mark * 0.6);
+      out[S.pedra] += rekkam * stone;
+      out[S.gravilha] += rekkam * (1 - stone);
+    }
+    if (planalto > 0) {
+      const sand = smoothstep(-0.05, 0.4, n.get(x / 90, z / 90 + 5));
+      out[S.areiaDura] += planalto * sand;
+      out[S.gravilha] += planalto * (1 - sand);
+    }
+    if (dunetas > 0) {
+      duneField(n, x * 1.9, z * 1.9, 4, this.d);
+      const up = smoothstep(0.12, 0.5, this.d.crest) * (1 - mark * 0.5);
+      out[S.duna] += dunetas * up;
+      out[S.areiaDura] += dunetas * (1 - up);
+    }
+    if (desfiladeiro > 0) {
+      const soft = smoothstep(0, 0.4, n.get(x / 36, z / 36 + 3)) * 0.7;
+      out[S.areiaMole] += desfiladeiro * soft;
+      out[S.areiaDura] += desfiladeiro * (1 - soft);
+    }
+    if (costa > 0) {
+      // junto à água a areia é firme; mais acima, mole
+      const wet = 1 - smoothstep(-150, -105, lat), firm = 1 - smoothstep(-20, 60, lat + n.get(x / 40, z / 40) * 25);
+      out[S.agua] += costa * wet;
+      out[S.areiaDura] += costa * (1 - wet) * (0.35 + 0.65 * firm);
+      out[S.areiaMole] += costa * (1 - wet) * 0.65 * (1 - firm);
+    }
     const q = this.track.nearest(x, z, this.near);
     if (q.dist < FLAT) {
       const list = this.hazardAt.get(Math.floor(q.s / 32));
       if (list)
         for (const h of list) {
-          if (h.kind !== 'oued' && h.kind !== 'pedras') continue;
-          const w = h.kind === 'oued' ? 15 + h.level * 3 : 24;
+          if (h.kind !== 'oued' && h.kind !== 'pedras' && h.kind !== 'agua') continue;
+          const w = h.kind === 'oued' ? 15 + h.level * 3 : h.kind === 'agua' ? 9 + h.level * 3 : 24;
           const k = (1 - smoothstep(w - 4, w, Math.abs(q.s - h.s))) * (1 - smoothstep(14, FLAT, q.dist)) * 0.9;
           for (let i = 0; i < N_SURF; i++) out[i] *= 1 - k;
-          out[h.kind === 'oued' ? S.areiaMole : S.pedra] += k;
+          out[h.kind === 'oued' ? S.areiaMole : h.kind === 'agua' ? S.agua : S.pedra] += k;
         }
     }
     return out;
@@ -419,15 +506,39 @@ export class StageTerrain implements Terrain {
     const rng = makeRng(hashCell(this.seed + 5, cx, cz)), list: Boulder[] = [];
     for (let i = 0; i < 7; i++) {
       const x = (cx + rng()) * CHUNK, z = (cz + rng()) * CHUNK, pick = rng(), size = rng(), rot = rng() * 6.283;
-      const { vale, reg } = this.biomes(x, z);
-      if (pick > reg * 0.6 + vale * 0.06) continue;
+      const b = this.biomes(x, z);
+      if (pick > b.reg * 0.6 + b.vale * 0.06 + b.rekkam * 0.95 + b.algarve * 0.45 + b.planalto * 0.12 + b.desfiladeiro * 0.1) continue;
       const r = 0.4 + size * size * 1.4;
-      if (this.track.nearest(x, z, this.near).dist < HALF + 3 + r) continue;
-      if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < HALF + r)) continue;
+      if (this.track.nearest(x, z, this.near).dist < this.half + 3 + r) continue;
+      if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < this.half + r)) continue;
       if (this.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 8 + r)) continue;
       list.push({ x, y: this.height(x, z) - r * 0.3, z, r, rot });
     }
     return list;
+  }
+
+  trees(cx: number, cz: number): Tree[] {
+    if (!this.gen.biomas.some((b) => b.tipo === 'algarve')) return [];
+    const rng = makeRng(hashCell(this.seed + 6, cx, cz)), list: Tree[] = [];
+    for (let i = 0; i < 40; i++) {
+      const x = (cx + rng()) * CHUNK, z = (cz + rng()) * CHUNK, pick = rng(), h = 2.6 + rng() * 2.6, rot = rng() * 6.283;
+      const q = this.track.nearest(x, z, this.near);
+      // mais denso à beira do caminho
+      if (pick > this.biomes(x, z).algarve * ((q.dist < 24 ? 0.85 : 0.36) + this.n.get(x / 90, z / 90) * 0.7)) continue;
+      if (q.dist < this.half + 2.2 || (q.dist < 60 && (q.s < 24 || q.s > this.track.length - 24) && q.dist < 13)) continue;
+      if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < this.half + 1.5)) continue;
+      if (this.houses.some((o) => Math.hypot(o.x - x, o.z - z) < 8)) continue;
+      list.push({ x, z, h, rot });
+    }
+    return list;
+  }
+
+  /** Retângulo do mar, se a etapa passa na costa. */
+  get sea(): { x: number; z: number; yaw: number; length: number } | null {
+    const i = this.gen.biomas.findIndex((b) => b.tipo === 'costa');
+    if (i < 0) return null;
+    const a = this.gen.biomas[i - 1]?.ate ?? 0, b = this.gen.biomas[i].ate, p = this.basePoint((a + b) / 2);
+    return { x: p.x - p.nx * (120 + 1500), z: p.z - p.nz * (120 + 1500), yaw: (-this.gen.rumo * Math.PI) / 180, length: (b - a) * this.radius * this.arc + 500 };
   }
 
   /** Velocidade prudente em m/s num ponto da pista, segundo o roadbook. */
@@ -435,7 +546,7 @@ export class StageTerrain implements Terrain {
     let v = Infinity;
     for (const z of this.zones) if (s > z.from - 6 && s < z.to + 2) v = Math.min(v, (z.limit - 4) / 3.6);
     for (const h of this.hazards) {
-      const w = h.kind === 'oued' || h.kind === 'pedras' ? 24 : 9;
+      const w = h.kind === 'oued' || h.kind === 'pedras' ? 24 : h.kind === 'agua' ? 18 : 9;
       if (Math.abs(s - h.s) < w) v = Math.min(v, HAZARD_SPEED[h.kind][h.level - 1] / 3.6);
     }
     return v;

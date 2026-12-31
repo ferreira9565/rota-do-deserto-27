@@ -62,6 +62,7 @@ export class PhysicsWorld {
           RAPIER.ColliderDesc.ball(b.r * 0.95).setTranslation(b.x, b.y, b.z).setFriction(0.3).setRestitution(0.1),
         ),
       );
+    for (const t of this.terrain.trees(cx, cz)) cols.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.2).setTranslation(t.x, this.terrain.height(t.x, t.z) + 1.5, t.z)));
     const inside = (p: { x: number; z: number }) => Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz;
     for (const h of this.terrain.houses)
       if (inside(h))

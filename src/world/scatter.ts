@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { hashCell, makeRng } from '../core/rng';
 import { N_SURF, S } from '../data/surfaces';
+import type { Palette } from './palette';
 import { CHUNK, type Terrain } from './terrain';
 
 const CELL = 32;
@@ -45,9 +46,15 @@ export class Scatter {
   private kinds: Kind[];
   private cells = new Map<string, CellData>();
   private last = '';
+  private grass: THREE.Color;
+  private bush: THREE.Color;
+  private stone: THREE.Color;
   private ws = new Float32Array(N_SURF);
 
-  constructor(private terrain: Terrain) {
+  constructor(private terrain: Terrain, pal: Palette) {
+    this.grass = new THREE.Color(pal.grass);
+    this.bush = new THREE.Color(pal.bush);
+    this.stone = new THREE.Color(pal.stone);
     const veg = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const rock = new THREE.MeshLambertMaterial({ flatShading: true });
     const mk = (g: THREE.BufferGeometry, m: THREE.Material, cap: number, radius: number, cast: boolean): Kind => {
@@ -65,6 +72,8 @@ export class Scatter {
       mk(tuft(26, 0.95, 0.75, 0.07, 8), veg, 1600, 330, true), // arbusto
       mk(jitterRock(4, 0), rock, 6000, 130, false), // pedras soltas
       mk(jitterRock(9, 1), rock, 1600, 420, true), // penedos com colisão
+      mk(new THREE.CylinderGeometry(0.1, 0.17, 1, 5).translate(0, 0.5, 0), rock, 2600, 300, true), // troncos
+      mk(jitterRock(21, 1), rock, 2600, 330, true), // copas
     ];
   }
 
@@ -120,13 +129,13 @@ export class Scatter {
       const sandy = ws[S.duna] + ws[S.areiaMole], firm = ws[S.areiaDura], grav = ws[S.gravilha], stone = ws[S.pedra];
       if (a < grav * 0.17 + firm * 0.3 + sandy * 0.02 + stone * 0.05) {
         const s = 0.6 + b * 0.8;
-        put(0, x, t.height(x, z) - 0.03, z, s, s * (0.8 + rng() * 0.4), rot, 0.5 * v, 0.42 * v, 0.17 * v);
+        put(0, x, t.height(x, z) - 0.03, z, s, s * (0.8 + rng() * 0.4), rot, this.grass.r * v, this.grass.g * v, this.grass.b * v);
       } else if (a < grav * 0.205 + firm * 0.33 + stone * 0.06) {
         const s = 0.7 + b * 0.9;
-        put(1, x, t.height(x, z) - 0.05, z, s, s, rot, 0.27 * v, 0.29 * v, 0.13 * v);
+        put(1, x, t.height(x, z) - 0.05, z, s, s, rot, this.bush.r * v, this.bush.g * v, this.bush.b * v);
       } else if (a > 1 - (grav * 0.4 + stone * 0.8 + firm * 0.05)) {
         const s = 0.07 + b * b * 0.24;
-        put(2, x, t.height(x, z) + s * 0.15, z, s, s * 0.75, rot, 0.36 * v, 0.29 * v, 0.23 * v, rng() * 0.6);
+        put(2, x, t.height(x, z) + s * 0.15, z, s, s * 0.75, rot, this.stone.r * v, this.stone.g * v, this.stone.b * v, rng() * 0.6);
       }
     }
     // cada célula desenha a sua parte dos penedos do bloco de física
@@ -134,7 +143,13 @@ export class Scatter {
     for (const b of t.boulders(bx, bz)) {
       if (Math.floor(b.x / CELL) !== cx || Math.floor(b.z / CELL) !== cz) continue;
       const v = 0.85 + (b.rot / 6.283) * 0.3;
-      put(3, b.x, b.y, b.z, b.r, b.r, b.rot, 0.35 * v, 0.27 * v, 0.215 * v, b.rot);
+      put(3, b.x, b.y, b.z, b.r, b.r, b.rot, this.stone.r * v, this.stone.g * v, this.stone.b * v, b.rot);
+    }
+    for (const b of t.trees(bx, bz)) {
+      if (Math.floor(b.x / CELL) !== cx || Math.floor(b.z / CELL) !== cz) continue;
+      const y = t.height(b.x, b.z), v = 0.75 + (b.rot / 6.283) * 0.5, w = 1.1 + b.h * 0.26;
+      put(4, b.x, y - 0.2, b.z, 1, b.h * 0.62, b.rot, 0.16, 0.1, 0.06);
+      put(5, b.x, y + b.h * 0.8, b.z, w, w * 0.78, b.rot, this.bush.r * v, this.bush.g * v, this.bush.b * v);
     }
     return { m: m.map((a) => new Float32Array(a)), c: c.map((a) => new Float32Array(a)) };
   }

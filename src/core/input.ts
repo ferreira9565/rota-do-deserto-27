@@ -17,16 +17,37 @@ export class Input {
   private pad = new Set<Action>();
   private steer = 0;
   onAction: (a: Action) => void = () => {};
+  /** Navegação nos menus com o comando. */
+  onMenu: (a: 'next' | 'prev' | 'ok' | 'back') => void = () => {};
+  private menuHeld = '';
   constructor() {
     addEventListener('keydown', (e) => {
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-      if (e.repeat) return;
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        // nos menus, espaço e setas continuam a servir os botões
+        if ((e.target as HTMLElement).closest?.('#menu') && !document.getElementById('menu')!.hidden) return;
+        e.preventDefault();
+      }
+      if (e.repeat || (e.target as HTMLElement).matches?.('select, input')) return;
       this.down.add(e.code);
       const a = KEYS[e.code];
       if (a) this.onAction(a);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
+  }
+
+  /** Lê o comando fora da condução: menus e botão de pausa. */
+  pollMenu(menu: boolean) {
+    const g = navigator.getGamepads?.().find((p) => p && p.connected);
+    if (!menu || !g) return;
+    const b = (i: number) => g.buttons[i]?.pressed ?? false, y = g.axes[1] ?? 0;
+    const now = b(0) ? 'ok' : b(1) ? 'back' : b(13) || b(15) || y > 0.6 ? 'next' : b(12) || b(14) || y < -0.6 ? 'prev' : b(9) ? 'pause' : '';
+    if (now === this.menuHeld) return;
+    this.menuHeld = now;
+    // o botão que fechou o menu não deve valer como ação ao volante
+    for (const [i, a] of PAD) if (b(i)) this.pad.add(a);
+    if (now === 'pause') this.onAction('pause');
+    else if (now) this.onMenu(now as 'ok');
   }
 
   private k(...c: string[]) {

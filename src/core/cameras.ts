@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp } from './math';
+import type { VehicleSpec } from '../data/vehicles';
 import type { Terrain } from '../world/terrain';
 
 export const CAMERAS = ['Perseguição', 'Capô', 'Interior'] as const;
@@ -14,7 +15,9 @@ export class CameraRig {
   private look = new THREE.Vector3();
   private t = 0;
 
-  constructor(private terrain: Terrain) {}
+  constructor(private terrain: Terrain, private view: VehicleSpec['camera']) {
+    this.dist = view.dist;
+  }
 
   snap(car: THREE.Object3D) {
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(car.quaternion);
@@ -42,15 +45,15 @@ export class CameraRig {
       const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
       this.yaw += d * (1 - Math.exp(-dt * 5.2));
       this.y = damp(this.y, car.position.y, 9, dt);
-      this.dist = damp(this.dist, 6.6 + fast * 1.9, 3, dt);
+      this.dist = damp(this.dist, this.view.dist + fast * 1.9, 3, dt);
       const px = car.position.x + Math.sin(this.yaw) * this.dist, pz = car.position.z + Math.cos(this.yaw) * this.dist;
       const ground = this.terrain.height(px, pz) + 1.1;
-      cam.position.set(px, Math.max(this.y + 2.35, ground), pz);
-      this.look.set(car.position.x - Math.sin(this.yaw) * 5, this.y + 1.0, car.position.z - Math.cos(this.yaw) * 5);
+      cam.position.set(px, Math.max(this.y + this.view.height, ground), pz);
+      this.look.set(car.position.x - Math.sin(this.yaw) * 5, this.y + this.view.height * 0.43, car.position.z - Math.cos(this.yaw) * 5);
       cam.up.set(0, 1, 0);
       cam.lookAt(this.look);
     } else {
-      const eye = this.mode === 1 ? new THREE.Vector3(0, 1.2, -0.95) : new THREE.Vector3(-0.3, 1.2, 0.14);
+      const eye = new THREE.Vector3(...(this.mode === 1 ? this.view.hood : this.view.eye));
       cam.position.copy(eye.applyQuaternion(car.quaternion)).add(car.position);
       cam.quaternion.copy(car.quaternion);
       cam.rotateX(-0.045);

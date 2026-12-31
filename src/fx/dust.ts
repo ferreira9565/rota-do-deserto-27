@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const MAX = 700;
+const MAX = 1300;
 
 /** Pó: partículas grandes e suaves, em memória circular. */
 export class Dust {

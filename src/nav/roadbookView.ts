@@ -219,7 +219,8 @@ export class RoadbookView {
         x.moveTo(cx + a + 11, cy + b);
         x.arc(cx + a, cy + b, 11, 0, 7);
       }
-    if (n.hazard === 'oued') {
+    if (n.hazard === 'oued' || n.hazard === 'agua') {
+      if (n.hazard === 'agua') x.strokeStyle = '#1f6f9c';
       wave(cy - 11);
       wave(cy + 11);
     } else x.stroke();

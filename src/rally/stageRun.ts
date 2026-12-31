@@ -2,7 +2,7 @@ import type { Waypoint, Zone } from '../nav/notes';
 import type { Track } from '../world/track';
 
 /** Penalizações em segundos, à escala do jogo. */
-export const PENALTY = { waypoint: 60, recover: 30 } as const;
+export const PENALTY = { waypoint: 60, recover: 30, recoverBike: 45 } as const;
 
 export function speedingPenalty(excessKmh: number): number {
   if (excessKmh <= 3) return 0; // tolerância do velocímetro

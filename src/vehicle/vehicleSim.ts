@@ -93,8 +93,14 @@ export class VehicleSim {
   private readonly ray = new RAPIER.Ray(v3(), v3());
   private readonly bumps = new Noise2(77);
 
+  /** Inclinação visual da mota (rad). */
+  get lean(): number {
+    return clamp((this.body.angvel().y * this.forwardSpeed) / 9.81, -0.95, 0.95);
+  }
+
   constructor(private readonly phys: PhysicsWorld, readonly spec: VehicleSpec) {
     const s = spec, su = s.suspension;
+    this.damage.tough = s.tough;
     const corner = s.mass / 4, w0 = 2 * Math.PI * su.hz;
     this.k = corner * w0 * w0;
     const crit = 2 * Math.sqrt(this.k * corner);
@@ -110,12 +116,12 @@ export class VehicleSim {
       .setAngularDamping(0.12);
     this.body = phys.world.createRigidBody(desc);
     // casco: fundo recuado nas pontas para dar ângulo de ataque
-    const f = s.frontZ - 0.55, r = s.rearZ + 0.5, hw = s.halfTrack - 0.08;
+    const { front: f, rear: r, half: hw, floor, waist, top } = s.body, L = r - f;
     const pts: number[] = [];
     for (const sx of [-1, 1]) {
-      pts.push(sx * hw * 0.8, -0.05, f + 0.75, sx * hw * 0.8, -0.05, r - 0.7);
-      pts.push(sx * hw, 0.3, f, sx * hw, 0.3, r, sx * hw, 0.75, f + 0.2, sx * hw, 0.8, r);
-      pts.push(sx * hw * 0.68, 1.28, -0.15, sx * hw * 0.68, 1.28, 0.8);
+      pts.push(sx * hw * 0.8, floor, f + L * 0.19, sx * hw * 0.8, floor, r - L * 0.17);
+      pts.push(sx * hw, floor + 0.35, f, sx * hw, floor + 0.35, r, sx * hw, waist, f + L * 0.05, sx * hw, waist, r);
+      pts.push(sx * hw * 0.7, top, f + L * 0.46, sx * hw * 0.7, top, r - L * 0.25);
     }
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(pts))!;
     phys.world.createCollider(hull.setDensity(0).setFriction(0.35).setRestitution(0.05), this.body);
@@ -271,7 +277,7 @@ export class VehicleSim {
     }
     const rawRpm = rpmOf(this.gear, wheelV);
     // embraiagem desliza no arranque
-    const target = Math.max(rawRpm, eng.idle + this.throttle * 1700 * (1 - smoothstep(0, 5, wheelV)));
+    const target = Math.max(rawRpm, eng.idle + this.throttle * eng.redline * 0.26 * (1 - smoothstep(0, 5, wheelV)));
     this.rpm += (Math.min(target, eng.redline * 1.03) - this.rpm) * Math.min(1, dt * 22);
     let drive = 0;
     if (this.shift === 0) {
@@ -412,7 +418,7 @@ export class VehicleSim {
       let fx = want;
       if (Math.abs(want) > muN) {
         fx = Math.sign(want) * muN * kin;
-        w.slip += ((want - fx) / 260) * dt;
+        w.slip += ((want - fx) / (s.mass * 0.13)) * dt;
       } else w.slip -= w.slip * Math.min(1, dt * (locked ? 2 : 9));
       const maxSpin = Math.max(3, (eng.redline * 2 * Math.PI * r) / (60 * this.ratio(this.gear)) - Math.abs(vl));
       w.slip = vl >= 0 ? clamp(w.slip, -vl, maxSpin) : clamp(w.slip, -maxSpin, -vl);
@@ -450,13 +456,14 @@ export class VehicleSim {
       const tr = Iz * (clamp(roll, -0.5, 0.5) * 5 - wr * 2);
       body.addTorque(v3(right.x * tp + fwd.x * tr, right.y * tp + fwd.y * tr, right.z * tp + fwd.z * tr), true);
     } else {
-      if (this.airTime > 0.15) {
-        const n = wheels.find((w) => w.grounded)!.normal;
+      const first = wheels.find((w) => w.grounded);
+      if (this.airTime > 0.15 && first) {
+        const n = first.normal;
         const hit = -dot(lin, n);
         dmg.landing(hit);
         this.impact = Math.max(this.impact, hit);
       }
-      this.airTime = 0;
+      if (first) this.airTime = 0;
       // amortece piões sem prender a guinada normal
       const excess = Math.abs(beta) > 0.35 ? 1.5 : 0.35;
       const ty = -wy * Iy * excess;
@@ -465,6 +472,14 @@ export class VehicleSim {
     }
 
     dmg.step(dt, wheels, weight / 4, this.pressure, this.rpm / eng.redline, this.throttle, this.speed);
+
+    const base = wheels.find((w) => w.grounded);
+    if (s.bike && base) {
+      // o piloto equilibra a mota; a inclinação que se vê é só do modelo
+      const n = base.normal, lean = Math.asin(clamp(right.x * n.x + right.y * n.y + right.z * n.z, -1, 1));
+      const tr = Iz * (clamp(lean, -0.6, 0.6) * 160 - wr * 22);
+      body.addTorque(v3(fwd.x * tr, fwd.y * tr, fwd.z * tr), true);
+    }
 
     // --- estados ---
     const sinkAvg = wheels.reduce((a, w) => a + w.sink, 0) / 4;

@@ -4,28 +4,34 @@ import type { VehicleSim } from '../vehicle/vehicleSim';
 const SEG = 1400;
 const GAP = 0.45;
 
+/** Marca escura no chão, com opacidade por vértice. */
+export function trailMaterial(): THREE.MeshBasicMaterial {
+  const mat = new THREE.MeshBasicMaterial({
+    color: '#3a2415',
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aA; varying float vA;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vA;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = vA * (1.0 - smoothstep(60.0, 260.0, vFogDepth));');
+  };
+  return mat;
+}
+
 /** Rastos dos pneus: uma fita por roda, em memória circular (cerca de 600 m cada). */
 export class Trails {
   readonly group = new THREE.Group();
   private ribbons: { pos: Float32Array; alpha: Float32Array; geo: THREE.BufferGeometry; head: number; lx: number; lz: number; on: boolean }[] = [];
 
   constructor(wheels: number, private width: number) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: '#3a2415',
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -3,
-      polygonOffsetUnits: -3,
-    });
-    mat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aA; varying float vA;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvA = aA;');
-      s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vA;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = vA * (1.0 - smoothstep(60.0, 260.0, vFogDepth));');
-    };
+    const mat = trailMaterial();
     const idx: number[] = [];
     for (let i = 0; i < SEG; i++) {
       const a = i * 4;
@@ -46,7 +52,8 @@ export class Trails {
   }
 
   update(sim: VehicleSim) {
-    sim.wheels.forEach((w, k) => {
+    const wheels = sim.spec.bike ? [sim.wheels[0], sim.wheels[2]] : sim.wheels;
+    wheels.forEach((w, k) => {
       const r = this.ribbons[k], c = w.contact;
       if (!w.grounded) {
         r.on = false;

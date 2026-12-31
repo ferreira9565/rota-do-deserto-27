@@ -1,6 +1,6 @@
 import type { Track } from '../world/track';
 
-export type HazardKind = 'vala' | 'lomba' | 'oued' | 'pedras' | 'duna';
+export type HazardKind = 'vala' | 'lomba' | 'oued' | 'pedras' | 'duna' | 'agua';
 export type Level = 1 | 2 | 3;
 export interface Hazard { s: number; kind: HazardKind; level: Level }
 /** Zona de velocidade controlada. */
@@ -26,14 +26,15 @@ export interface Note {
 
 /** Velocidade prudente (km/h) por nível de perigo. */
 export const HAZARD_SPEED: Record<HazardKind, [number, number, number]> = {
-  vala: [100, 68, 45],
-  lomba: [105, 78, 58],
-  oued: [90, 68, 50],
+  vala: [88, 60, 42],
+  lomba: [92, 68, 52],
+  oued: [84, 64, 48],
   pedras: [80, 62, 50],
   duna: [85, 62, 42],
+  agua: [75, 58, 42],
 };
 export const HAZARD_NAME: Record<HazardKind, string> = {
-  vala: 'Vala', lomba: 'Lomba', oued: 'Oued', pedras: 'Pedras', duna: 'Crista',
+  vala: 'Vala', lomba: 'Lomba', oued: 'Oued', pedras: 'Pedras', duna: 'Crista', agua: 'Água',
 };
 
 export const bearing = (dx: number, dz: number) => ((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360;

@@ -110,6 +110,10 @@ export class TrainingTerrain implements Terrain {
     return out;
   }
 
+  trees() {
+    return [];
+  }
+
   /** Penedos com colisão num bloco de CHUNK metros. */
   boulders(cx: number, cz: number): Boulder[] {
     const rng = makeRng(hashCell(this.seed + 5, cx, cz));
