@@ -4,7 +4,7 @@ import { Noise2 } from '../core/noise';
 import { N_SURF, S } from '../data/surfaces';
 import type { Palette } from './palette';
 import { CHUNK, CHUNK_CELLS, heightGrid, type Terrain } from './terrain';
-import { makeTerrainMaterial } from './terrainMaterial';
+import { makeTerrainMaterial, type GroundUniforms } from './terrainMaterial';
 
 const LEVELS = 5; // 64 m, 128 m, 256 m, 512 m, 1024 m
 const ROOT = CHUNK << (LEVELS - 1);
@@ -19,7 +19,8 @@ export class TerrainView {
   private queue: { key: string; lvl: number; cx: number; cz: number; pri: number }[] = [];
   private queued = new Set<string>();
   private frame = 0;
-  private mat = makeTerrainMaterial();
+  readonly uniforms: GroundUniforms = { uSunV: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uCar: { value: new THREE.Vector4(0, 0, 1, 0) }, uCarSize: { value: new THREE.Vector3(1, 2, 0) }, uCloud: { value: 0 } };
+  private mat = makeTerrainMaterial(this.uniforms);
   private index: THREE.BufferAttribute;
   private cols: THREE.Color[];
   private alt: THREE.Color[];

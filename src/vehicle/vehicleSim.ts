@@ -14,6 +14,9 @@ export interface DriveInput {
   handbrake: boolean;
 }
 
+/** Perda de aderência com a carga, comprimento de relaxação do pneu (m) e vantagem do eixo traseiro. */
+const LOAD_SENS = 0.2, RELAX = 0.75, REAR = 1.075;
+
 export const NO_INPUT: DriveInput = { throttle: 0, brake: 0, steer: 0, handbrake: false };
 
 type V3 = { x: number; y: number; z: number };
@@ -41,6 +44,8 @@ export class Wheel {
   vLat = 0;
   /** Afundamento na areia (m). */
   sink = 0;
+  /** Ângulo de deriva já instalado no pneu: a carcaça leva uns decímetros a torcer. */
+  alpha = 0;
   steer = 0;
   spin = 0;
   readonly contact = v3();
@@ -86,6 +91,8 @@ export class VehicleSim {
   private shiftHold = 0;
   private stuckTime = 0;
   private reversing = false;
+  /** Pedal do travão, com o tempo de carregar. */
+  private pedal = 0;
   private readonly hard: number;
   private readonly k: number;
   private readonly cBump: number;
@@ -161,11 +168,13 @@ export class VehicleSim {
     this.body.setLinvel(v3(), true);
     this.body.setAngvel(v3(), true);
     for (const w of this.wheels) {
-      w.slip = w.sink = w.steer = 0;
+      w.slip = w.sink = w.steer = w.alpha = 0;
+      w.normal.x = w.normal.z = 0;
+      w.normal.y = 1;
       w.len = this.hard;
     }
     this.gear = 0;
-    this.steerAngle = this.throttle = this.airTime = this.stuckTime = this.upsideDown = this.impact = 0;
+    this.steerAngle = this.throttle = this.pedal = this.airTime = this.stuckTime = this.upsideDown = this.impact = 0;
     this.stuck = this.reversing = false;
     this.lastLin = null;
     this.readPose(this.curr);
@@ -249,6 +258,8 @@ export class VehicleSim {
     if (gas > 0.1 && (vf > -0.6 || this.reversing === false)) this.reversing = false;
     if (this.reversing) [gas, brake] = [brake, gas];
     this.throttle += clamp(gas - this.throttle, -8 * dt, 5 * dt);
+    this.pedal += clamp(brake - this.pedal, -12 * dt, 4.5 * dt);
+    brake = this.pedal;
 
     // --- caixa ---
     let slipAvg = 0, groundedN = 0;
@@ -284,7 +295,7 @@ export class VehicleSim {
       const limit = this.gear < 0 ? 9 : dmg.topSpeed(s.topSpeed);
       const cut = (1 - smoothstep(limit * 0.97, limit * 1.01, absV)) * (rawRpm > eng.redline * 1.05 ? 0 : 1);
       drive = (this.engineTorque(this.rpm) * this.throttle * cut * eng.efficiency * dmg.power * this.ratio(this.gear)) / r;
-      if (this.throttle < 0.05) drive -= s.mass * 0.9 * clamp01((absV - 1) / 5) * (this.rpm / eng.redline);
+      if (this.throttle < 0.05) drive -= s.mass * (s.bike ? 0.7 : 1.7) * clamp01((absV - 1) / 5) * (this.rpm / eng.redline);
     }
     if (this.reversing) drive = -drive;
 
@@ -314,7 +325,11 @@ export class VehicleSim {
         const d = hit.timeOfImpact;
         const cx = ray.origin.x - up.x * d, cy = ray.origin.y - up.y * d, cz = ray.origin.z - up.z * d;
         w.contact.x = cx; w.contact.y = cy; w.contact.z = cz;
-        w.normal.x = hit.normal.x; w.normal.y = hit.normal.y; w.normal.z = hit.normal.z;
+        // o pneu arredonda as arestas do terreno
+        const nk = Math.min(1, dt * (12 + absV * 1.6)), wn = w.normal;
+        wn.x += (hit.normal.x - wn.x) * nk; wn.y += (hit.normal.y - wn.y) * nk; wn.z += (hit.normal.z - wn.z) * nk;
+        const nl = Math.hypot(wn.x, wn.y, wn.z) || 1;
+        wn.x /= nl; wn.y /= nl; wn.z /= nl;
         this.phys.terrain.weights(cx, cz, w.w);
         let rough = 0, soft = 0, dust = 0;
         for (let i = 0; i < N_SURF; i++) {
@@ -393,6 +408,8 @@ export class VehicleSim {
       if (flat) drag += 0.07;
       if (this.platesLeft > 0) grip = Math.max(grip, 0.95);
       const load = Math.min(w.load, weight * 0.9);
+      // pneu muito carregado agarra proporcionalmente menos: é isto que dá vida às transferências de peso
+      grip *= clamp((load / (weight / 4)) ** -(s.bike ? 0.06 : LOAD_SENS), 0.8, 1.22);
       const muN = grip * load;
 
       // afundamento: base pelo peso, cavado pela patinagem, aliviado pelo andamento
@@ -411,6 +428,8 @@ export class VehicleSim {
       let want = drive * share;
       const hold = (Math.abs(vl) * corner * 0.6) / dt;
       let brk = brake * s.brakeG * weight * (w.load / Math.max(loadSum, weight * 0.5));
+      // a mota trava sobretudo à frente: a roda de trás tem de guardar aderência para a curva
+      if (s.bike) brk *= w.front ? 1.25 : 0.35;
       const locked = input.handbrake && !w.front;
       if (locked) brk = muN * 1.6;
       want -= Math.sign(vl) * Math.min(brk, hold);
@@ -424,12 +443,16 @@ export class VehicleSim {
       w.slip = vl >= 0 ? clamp(w.slip, -vl, maxSpin) : clamp(w.slip, -maxSpin, -vl);
 
       // lateral: curva com pico e queda suave, para derrapagens controláveis
-      const alpha = Math.atan2(vs, Math.max(Math.abs(vl), 2));
+      const slipAngle = Math.atan2(vs, Math.max(Math.abs(vl), 2));
+      w.alpha += (slipAngle - w.alpha) * Math.min(1, (dt * Math.max(Math.abs(vl) + Math.abs(vs), 4)) / lerp(RELAX, RELAX * 1.7, soft));
+      const alpha = w.alpha;
       const pk = (peak * Math.PI) / 180 / pr.response;
       const curve = Math.sin(1.35 * Math.atan((2.3 * alpha) / pk));
       const used = clamp01(Math.abs(fx) / (muN + 1));
-      const left = locked ? 0.42 : Math.max(0.5, Math.sqrt(1 - used * used * 0.85));
-      let fy = -curve * muN * left * (w.front ? 1 : 1.06);
+      const left = locked ? 0.42 : Math.max(s.bike && !w.front ? 0.85 : 0.5, Math.sqrt(1 - used * used * 0.85));
+      let fy = -curve * muN * left * (w.front ? 1 : s.bike ? 1.2 : REAR);
+      // de lado na areia, o pneu empurra um monte à frente
+      fy -= soft * load * 0.16 * Math.tanh(vs / 2.5);
       const fyMax = (Math.abs(vs) * corner * 0.5) / dt;
       fy = clamp(fy, -fyMax, fyMax);
       const fTot = fx - resist;
@@ -465,9 +488,15 @@ export class VehicleSim {
       }
       if (first) this.airTime = 0;
       // amortece piões sem prender a guinada normal
-      const excess = Math.abs(beta) > 0.35 ? 1.5 : 0.35;
-      const ty = -wy * Iy * excess;
-      const tp = -wp * Ix * (groundedN > 2 ? 1.6 : 2.6);
+      const excess = Math.abs(beta) > 0.5 ? 2 : s.bike ? 1.4 : 0.26;
+      let ty = -wy * Iy * excess;
+      if (s.bike) {
+        // o piloto não deixa a mota rodar mais do que a aderência aguenta em curva
+        const most = Math.min(2.2, (0.68 * 9.81) / Math.max(absV, 3));
+        ty -= (wy - clamp(wy, -most, most)) * Iy * 14;
+        ty -= (beta - clamp(beta, -0.3, 0.3)) * Iy * 16;
+      }
+      const tp = -wp * Ix * (groundedN > 2 ? 1.25 : 2.6);
       body.addTorque(v3(up.x * ty + right.x * tp, up.y * ty + right.y * tp, up.z * ty + right.z * tp), true);
     }
 

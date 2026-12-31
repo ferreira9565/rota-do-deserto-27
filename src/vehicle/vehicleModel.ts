@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VehicleSpec } from '../data/vehicles';
 import type { VehicleSim } from './vehicleSim';
 
@@ -8,22 +9,56 @@ const DARK = '#1d1c1b', METAL = '#8b8a86', GLASS = '#0f1a1e', LAMP = '#fff4d2', 
 type Pt = [number, number];
 type V = [number, number, number];
 
+/** Rugosidade, metal e luz própria de cada cor de peça; o resto é tinta. */
+const FINISH: Record<string, V> = { [DARK]: [0.72, 0, 0], [METAL]: [0.34, 0.85, 0], [GLASS]: [0.05, 0.2, 0], [LAMP]: [0.15, 0, 1], [RUBBER]: [0.93, 0, 0], '#c9c4b8': [0.36, 0.7, 0], '#6f6a52': [0.95, 0, 0] };
+const PAINT: V = [0.3, 0, 0];
+
+/** Tinta, vidro, metal e borracha num só material, com o pó que se vai acumulando. */
+function carMaterial(dirt: { value: number }, dirtCol: { value: THREE.Color }): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, color: '#d9d9d9' });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uDirt = dirt;
+    s.uniforms.uDirtCol = dirtCol;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec3 aMat; varying vec3 vMat; varying vec3 vP; varying float vUp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vP = position; vUp = normalize(mat3(modelMatrix) * normal).y;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMat; varying vec3 vP; varying float vUp; uniform float uDirt; uniform vec3 uDirtCol; float gDirt;')
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        { vec3 q = vP * 3.1; float n = sin(q.x * 2.3 + sin(q.z * 1.7)) * sin(q.y * 3.1 + sin(q.x * 1.3)) * sin(q.z * 2.1 + q.y) * 0.5 + 0.5;
+          float low = 1.0 - smoothstep(0.0, 0.85, vP.y);
+          gDirt = clamp(uDirt * (low * 0.95 + max(vUp, 0.0) * 0.45 + 0.12) * (0.6 + n * 0.8), 0.0, 0.86);
+          diffuseColor.rgb = mix(diffuseColor.rgb, uDirtCol, gDirt); }`,
+      )
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vMat.x, 0.95, gDirt);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y * (1.0 - gDirt);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vMat.z * vec3(1.0, 0.9, 0.7) * 1.1;');
+  };
+  return m;
+}
+
 /** Junta peças coloridas numa só malha. */
 class Kit {
   private pos: number[] = [];
   private nor: number[] = [];
   private col: number[] = [];
+  private mat: number[] = [];
 
   add(g: THREE.BufferGeometry, color: string, p: V = [0, 0, 0], r: V = [0, 0, 0]): this {
-    const f = g.index ? g.toNonIndexed() : g.clone();
-    f.computeVertexNormals(); // sem índices: faces planas
+    // arestas vivas ficam vivas, curvas ficam lisas
+    const f = toCreasedNormals(g, 0.72), fin = FINISH[color] ?? PAINT;
     f.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(...r)).setPosition(...p));
     const c = new THREE.Color(color), a = f.attributes.position.array, n = f.attributes.normal.array;
     for (let i = 0; i < a.length; i++) {
       this.pos.push(a[i]);
       this.nor.push(n[i]);
     }
-    for (let i = 0; i < a.length / 3; i++) this.col.push(c.r, c.g, c.b);
+    for (let i = 0; i < a.length / 3; i++) {
+      this.col.push(c.r, c.g, c.b);
+      this.mat.push(...fin);
+    }
     f.dispose();
     g.dispose();
     return this;
@@ -34,7 +69,7 @@ class Kit {
   /** Tubo entre dois pontos. */
   bar(a: V, b: V, radius: number, color: string) {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
-    const g = new THREE.CylinderGeometry(radius, radius, A.distanceTo(B), 6);
+    const g = new THREE.CylinderGeometry(radius, radius, A.distanceTo(B), 8);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()));
     return this.add(g, color, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]);
   }
@@ -47,7 +82,7 @@ class Kit {
   side(shape: THREE.Shape | Pt[], width: number, color: string, x = 0, bevel = 0) {
     const s = Array.isArray(shape) ? new THREE.Shape(shape.map(([a, b]) => new THREE.Vector2(a, b))) : shape;
     const d = width - bevel * 2;
-    const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments: 9 });
+    const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 2, curveSegments: 14 });
     g.translate(0, 0, -d / 2);
     g.rotateY(Math.PI / 2);
     return this.add(g, color, [x, 0, 0]);
@@ -66,6 +101,7 @@ class Kit {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.mat, 3));
     return g;
   }
 }
@@ -84,12 +120,13 @@ function wheelKit(r: number, w: number, accent: string, bike: boolean, k = new K
     place(cyl(0.05, w * 1.2, 8), METAL);
     return k;
   }
-  place(cyl(r * 0.95, w, 20), RUBBER);
+  place(cyl(r * 0.95, w * 0.9, 28), RUBBER);
+  place(cyl(r * 0.86, w, 28), RUBBER);
   for (let i = 0; i < 34; i++) {
     const a = (i / 34) * Math.PI * 2, s = i % 2 ? 1 : -1;
     place(new THREE.BoxGeometry(w * 0.46, r * 0.1, r * 0.16).rotateX(a).translate(s * w * 0.27, Math.cos(a) * r * 0.955, Math.sin(a) * r * 0.955), RUBBER);
   }
-  place(cyl(r * 0.6, w * 1.02, 16), '#c9c4b8');
+  place(cyl(r * 0.6, w * 1.02, 28), '#c9c4b8');
   place(cyl(r * 0.17, w * 1.12, 6), accent);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
@@ -213,7 +250,7 @@ function shell(k: Kit, s: VehicleSpec, L: Livery): Plates {
         // bancos e capacetes
         k.box(0.36, 0.6, 0.12, DARK, [q * 0.27, 0.6, 0.42], [-0.18, 0, 0]);
         k.box(0.34, 0.42, 0.24, trim, [q * 0.27, 0.62, 0.24]);
-        k.add(new THREE.IcosahedronGeometry(0.155, 1), q < 0 ? accent : base, [q * 0.27, 0.98, 0.2]);
+        k.add(new THREE.IcosahedronGeometry(0.155, 3), q < 0 ? accent : base, [q * 0.27, 0.98, 0.2]);
         k.box(0.2, 0.08, 0.05, GLASS, [q * 0.27, 0.99, 0.06]);
       }
       const c = trim;
@@ -272,7 +309,7 @@ function shell(k: Kit, s: VehicleSpec, L: Livery): Plates {
       }
       k.box(0.4, 0.56, 0.26, accent, [0, 1.22, 0.1], [0.28, 0, 0]);
       k.box(0.3, 0.36, 0.14, DARK, [0, 1.3, 0.28], [0.28, 0, 0]);
-      k.add(new THREE.IcosahedronGeometry(0.16, 1), base, [0, 1.66, -0.08]);
+      k.add(new THREE.IcosahedronGeometry(0.16, 3), base, [0, 1.66, -0.08]);
       k.box(0.22, 0.09, 0.06, GLASS, [0, 1.67, -0.22]);
       k.box(0.24, 0.03, 0.16, accent, [0, 1.78, -0.2], [0.2, 0, 0]);
       return { side: null, rear: { y: 1.3, z: 0.38, w: 0.26 }, brakes: { x: 0.05, y: 0.78, z: 1.12, w: 0.08 } };
@@ -315,9 +352,12 @@ export class VehicleModel {
   private screenTex: THREE.CanvasTexture | null = null;
   private speedScreen: THREE.Object3D[] = [];
   private lastScreen = '';
+  /** Pó acumulado na carroçaria, 0 a 1. */
+  readonly dirt = { value: 0.12 };
+  readonly dirtColor = { value: new THREE.Color('#b08a62') };
 
   constructor(readonly spec: VehicleSpec, private readonly hardpointY: number, livery: Livery, withCockpit: boolean) {
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const mat = carMaterial(this.dirt, this.dirtColor);
     const mesh = (g: THREE.BufferGeometry, parent: THREE.Object3D, m: THREE.Material = mat) => {
       const o = new THREE.Mesh(g, m);
       o.castShadow = o.receiveShadow = true;
@@ -328,7 +368,7 @@ export class VehicleModel {
     this.tilt.add(this.shell);
     const kit = new Kit(), plates = shell(kit, spec, livery);
     mesh(kit.geometry(), this.shell);
-    const num = new THREE.MeshLambertMaterial({ map: numberTexture(livery.num) });
+    const num = new THREE.MeshStandardMaterial({ roughness: 0.4, map: numberTexture(livery.num) });
     const plate = (w: number, p: V, ry: number) => {
       const o = mesh(new THREE.PlaneGeometry(w, w * 0.62), this.shell, num);
       o.position.set(...p);
@@ -352,7 +392,7 @@ export class VehicleModel {
       this.wheels.push({ yaw, spin: mesh(wg, yaw), i });
     }
     if (!spec.bike) {
-      this.arms = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), new THREE.MeshLambertMaterial({ color: '#ffffff' }), 12);
+      this.arms = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.5 }), 12);
       const metal = new THREE.Color(METAL), acc = new THREE.Color(livery.accent);
       for (let i = 0; i < 12; i++) this.arms.setColorAt(i, i % 3 === 2 ? acc : metal);
       this.arms.castShadow = true;
@@ -444,6 +484,10 @@ export class VehicleModel {
     });
   }
 
+  get lean() {
+    return this.tilt.rotation.z;
+  }
+
   setInterior(on: boolean) {
     this.cockpit.visible = on;
     this.shell.visible = !on;
@@ -500,6 +544,7 @@ export class VehicleModel {
 
   setBrake(on: boolean) {
     this.brakeMat.color.set(on ? '#ff2a12' : '#5b120a');
+    if (on) this.brakeMat.color.multiplyScalar(3); // acende o brilho do pós-processamento
   }
 
   drawScreen(speed: number, cap: number, gear: string) {

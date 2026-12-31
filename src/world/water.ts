@@ -33,7 +33,7 @@ export class Water {
   }
 
   private material(color: THREE.Color, opacity: number) {
-    const m = new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity });
+    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0, transparent: opacity < 1, opacity });
     const soft = opacity < 1;
     m.onBeforeCompile = (s) => {
       s.uniforms.uT = this.uniforms.uT;
@@ -46,6 +46,12 @@ export class Water {
         diffuseColor.rgb *= 1.0 + w * 0.09 * k;
         diffuseColor.rgb += smoothstep(1.25, 1.8, w) * ${soft ? '0.05' : '0.22'} * k;
         ${soft ? 'diffuseColor.a *= 1.0 - smoothstep(0.62, 1.0, vR);' : ''}`,
+      ).replace(
+        '#include <normal_fragment_begin>',
+        `#include <normal_fragment_begin>
+        { vec2 q = vW.xz; float nk = (1.0 - smoothstep(20.0, 700.0, distance(vW, cameraPosition))) * ${soft ? '0.05' : '0.11'};
+          vec3 wn = normalize(vec3(cos(q.x * 1.7 + uT * 1.6) * 0.6 + cos(q.x * 0.5 - q.y * 0.8 + uT) + cos(q.y * 3.9 + q.x * 2.7 + uT * 2.2) * 0.5, 1.0 / max(nk, 0.002), cos(q.y * 1.3 - uT * 1.2) * 0.7 + cos(q.y * 0.45 + q.x * 0.6 + uT * 0.7) + cos(q.x * 4.3 - q.y * 2.9 + uT * 1.9) * 0.5));
+          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`,
       );
     };
     return m;

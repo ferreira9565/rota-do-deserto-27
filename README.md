@@ -44,11 +44,20 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Voz do copiloto | V | |
 | Pausa | P ou Esc | Start |
 
+Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta) e as sombras. Se o computador não chegar aos 60 fps, o jogo reduz sozinho a qualidade e a resolução.
+
 Em ecrãs táteis surgem botões próprios; tocar no roadbook acerta o conta-quilómetros.
 
 ## Como se lê o roadbook
 
 Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se por baixo, sai-se pela seta), o rumo de saída (CAP) e o perigo, de `!` a `!!!`. Um círculo com W marca um waypoint obrigatório: falhá-lo custa 60 s. Nas etapas 2, 7 e 9 há pistas falsas, por isso confirma sempre o CAP depois do cruzamento.
+
+## Como se comporta o carro
+
+- **O acelerador solta a traseira** e fecha a curva em derrapagem; levantar o pé endireita o carro.
+- **Trava antes de virar**: a travar, o carro vira menos. O travão de mão roda-o em curvas apertadas.
+- Os pneus demoram um instante a responder: nas mudanças de direção, antecipa o volante.
+- Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais estáveis e lentos a reagir.
 
 ## Estrutura
 
@@ -61,6 +70,7 @@ src/
   rally/     cronómetro, penalizações, classificações, bivouac e adversários em pista
   save/      gravação em localStorage
   game/      sessão: junta simulação, regras e desenho
+  gfx/       pós-processamento e níveis de qualidade
   ui/ audio/ fx/ core/
 tests/       física, etapas, veículos, rali e gravação
 ```

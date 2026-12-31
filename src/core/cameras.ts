@@ -14,6 +14,9 @@ export class CameraRig {
   private shake = 0;
   private look = new THREE.Vector3();
   private t = 0;
+  private lastV = new THREE.Vector3();
+  /** Aceleração sentida a bordo, suavizada: frente, lado, cima (m/s²). */
+  private g = new THREE.Vector3();
 
   constructor(private terrain: Terrain, private view: VehicleSpec['camera']) {
     this.dist = view.dist;
@@ -23,17 +26,26 @@ export class CameraRig {
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(car.quaternion);
     this.yaw = Math.atan2(-f.x, -f.z);
     this.y = car.position.y;
+    this.g.set(0, 0, 0);
+    this.lastV.set(NaN, 0, 0);
   }
 
   bump(v: number) {
     this.shake = Math.min(1, this.shake + v);
   }
 
-  update(car: THREE.Object3D, vel: { x: number; y: number; z: number }, speed: number, rough: number, dt: number) {
+  update(car: THREE.Object3D, vel: { x: number; y: number; z: number }, speed: number, rough: number, dt: number, lean = 0) {
     this.t += dt;
     this.shake = damp(this.shake, 0, 5, dt);
     const cam = this.cam, f = new THREE.Vector3(0, 0, -1).applyQuaternion(car.quaternion);
     const fast = clamp(speed / 45, 0, 1);
+    // a cabeça e a câmara acusam as forças: recuam a acelerar, avançam a travar, fogem para fora da curva
+    const v = new THREE.Vector3(vel.x, vel.y, vel.z);
+    if (dt > 0 && !Number.isNaN(this.lastV.x)) {
+      const a = this.lastV.negate().add(v).divideScalar(dt).clampLength(0, 25), r = new THREE.Vector3(1, 0, 0).applyQuaternion(car.quaternion), g = this.g;
+      g.set(damp(g.x, a.dot(f), 6, dt), damp(g.y, a.dot(r), 6, dt), damp(g.z, a.y, 9, dt));
+    }
+    this.lastV.copy(v);
     if (this.mode === 0) {
       // segue a direção do movimento mais do que o nariz: vê-se a derrapagem
       let want = Math.atan2(-f.x, -f.z);
@@ -45,18 +57,26 @@ export class CameraRig {
       const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
       this.yaw += d * (1 - Math.exp(-dt * 5.2));
       this.y = damp(this.y, car.position.y, 9, dt);
-      this.dist = damp(this.dist, this.view.dist + fast * 1.9, 3, dt);
+      this.dist = damp(this.dist, this.view.dist + fast * 1.9 + clamp(this.g.x * 0.09, -0.9, 0.7), 4, dt);
       const px = car.position.x + Math.sin(this.yaw) * this.dist, pz = car.position.z + Math.cos(this.yaw) * this.dist;
       const ground = this.terrain.height(px, pz) + 1.1;
       cam.position.set(px, Math.max(this.y + this.view.height, ground), pz);
       this.look.set(car.position.x - Math.sin(this.yaw) * 5, this.y + this.view.height * 0.43, car.position.z - Math.cos(this.yaw) * 5);
       cam.up.set(0, 1, 0);
       cam.lookAt(this.look);
+      cam.rotateZ(clamp(-this.g.y * 0.0035, -0.035, 0.035));
     } else {
       const eye = new THREE.Vector3(...(this.mode === 1 ? this.view.hood : this.view.eye));
+      // na mota, os olhos inclinam-se com ela e a cabeça compensa um pouco
+      eye.applyAxisAngle(new THREE.Vector3(0, 0, 1), lean);
       cam.position.copy(eye.applyQuaternion(car.quaternion)).add(car.position);
       cam.quaternion.copy(car.quaternion);
-      cam.rotateX(-0.045);
+      const k = this.mode === 2 ? 1 : 0.3, g = this.g;
+      cam.translateX(clamp(-g.y * 0.006, -0.06, 0.06) * k);
+      cam.translateY(clamp(-g.z * 0.005, -0.06, 0.06) * k);
+      cam.translateZ(clamp(g.x * 0.007, -0.08, 0.06) * k);
+      cam.rotateX(-0.045 + clamp(g.x * 0.0022, -0.025, 0.02) * k);
+      cam.rotateZ(lean * 0.7 + (lean ? 0 : clamp(g.y * 0.004, -0.04, 0.04) * k));
     }
     const s = (this.shake * 0.05 + rough * fast * 0.25) * (this.mode === 0 ? 1 : 0.35);
     cam.position.y += Math.sin(this.t * 47) * s;

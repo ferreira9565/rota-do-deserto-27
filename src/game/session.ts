@@ -5,8 +5,9 @@ import type { Action, Input } from '../core/input';
 import type { Difficulty } from '../data/difficulty';
 import { PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
-import { Dust } from '../fx/dust';
+import { Dust, PEBBLE } from '../fx/dust';
 import { Trails } from '../fx/trails';
+import type { Post } from '../gfx/post';
 import { Copilot } from '../nav/copilot';
 import { Navigator } from '../nav/navigator';
 import { angleDiff, bearing, spokenNote } from '../nav/notes';
@@ -50,6 +51,8 @@ export interface SessionOpts {
   /** Piloto automático (demonstração e testes). */
   auto?: boolean;
   startAt?: number;
+  /** Resolução do mapa de sombras. */
+  shadowSize?: number;
   best?: number | null;
   onLap?(time: number): void;
   onFinish?(run: StageRun, sim: VehicleSim): void;
@@ -130,13 +133,18 @@ export class Session {
     this.lastS = Math.max(0, s0);
     this.sim.place(this.start.x, this.start.z, this.start.dx, this.start.dz);
 
-    this.sky = new Sky(this.scene, palette);
+    this.sky = new Sky(this.scene, palette, o.shadowSize);
     this.ground = new TerrainView(terrain, palette);
     this.scatter = new Scatter(terrain, palette);
     this.model = new VehicleModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true);
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
     this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
+    this.model.dirtColor.value.set(palette.dust).multiplyScalar(0.82);
+    const g = this.ground.uniforms;
+    g.uSunV.value.copy(this.sky.dir);
+    g.uCloud.value = palette.clouds;
+    g.uCarSize.value.set(spec.halfTrack + (spec.bike ? 0.1 : 0.35), (spec.rearZ - spec.frontZ) / 2 + 0.75, 1);
     this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
     this.scene.add(this.stage ? stageLandmarks(this.stage) : trainingMarkers(terrain));
 
@@ -264,6 +272,30 @@ export class Session {
     this.hud.say(`De volta à pista: +${pen} s`);
   }
 
+  /** Reflexos da região; só depois de haver placa gráfica. */
+  attach(renderer: THREE.WebGLRenderer) {
+    this.sky.bakeEnvironment(renderer, this.scene);
+  }
+
+  render(post: Post) {
+    post.render(this.scene, this.rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sunPower);
+  }
+
+  /** Carro sujo, sombra de contacto, vento e nuvens. */
+  private decorate(dt: number) {
+    const { sim, model } = this, p = model.root.position, f = new THREE.Vector3(0, 0, -1).applyQuaternion(model.root.quaternion), l = Math.hypot(f.x, f.z) || 1, u = this.ground.uniforms;
+    u.uCar.value.set(p.x, p.z, -f.z / l, -f.x / l);
+    u.uCarSize.value.z = 1 - smoothstep(0.5, 2.2, p.y - this.o.terrain.height(p.x, p.z));
+    u.uT.value += dt;
+    this.sky.uT.value = this.scatter.uT.value = u.uT.value;
+    if (sim.airTime > 0 || !this.running) return;
+    const wet = sim.surface[S.agua];
+    let dust = 0;
+    for (const w of sim.wheels) dust += w.dust / 4;
+    const d = model.dirt;
+    d.value = Math.max(0.12, Math.min(1, d.value + sim.speed * dt * (dust / 7000 - (wet > 0.4 ? 0.03 : 0))));
+  }
+
   private get mustStop() {
     const d = this.sim.damage;
     return !!d.nextRepair() && (!!d.broken || (d.spares > 0 && d.tyres.some((t) => t <= 0)));
@@ -360,13 +392,17 @@ export class Session {
       if (w.dust === 0) continue;
       const work = Math.abs(w.slip) * 0.9 + Math.abs(w.vLat) * 0.8;
       if (go < 2 && work < 1.5) continue;
-      for (let n = Math.min(5, (go * 1.7 + work * 7) * w.dust * dt); r() < n; n--) {
+      // pedrinhas projetadas em piso duro
+      const loose = w.w[S.gravilha] + w.w[S.pedra] * 0.7;
+      for (let n = Math.min(3, (go * 0.35 + work * 5) * loose * dt); r() < n; n--)
+        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 1.2 + r() * (1.5 + go * 0.08), v.z * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 0.025 + r() * 0.045, 0.5 + r() * 0.4, PEBBLE, this.rockDust);
+      for (let n = Math.min(6, (go * 2.1 + work * 8) * w.dust * dt); r() < n; n--) {
         this.tint.copy(this.rockDust).lerp(this.dustCol, Math.min(1, w.dust + w.soft * 0.3));
-        const k = 0.18 + r() * 0.2;
+        const k = 0.05 + r() * 0.16;
         this.dust.emit(
           w.contact.x + (r() - 0.5) * 0.4, w.contact.y + 0.15, w.contact.z + (r() - 0.5) * 0.4,
           v.x * k + (r() - 0.5) * 1.6, 0.7 + r() * 1.3 + work * 0.16, v.z * k + (r() - 0.5) * 1.6,
-          1.6 + go * 0.075 + r() * 1.4, 1.6 + r() * 1.8, 0.42, this.tint,
+          1.5 + go * 0.085 + r() * 1.8, 1.7 + r() * 2.2, 0.3, this.tint,
         );
       }
     }
@@ -490,13 +526,15 @@ export class Session {
     } else if (state === 'drive') {
       let rough = 0;
       if (sim.airTime === 0) sim.surface.forEach((w, i) => (rough += w * SURFACES[i].rough));
-      rig.update(model.root, sim.body.linvel(), sim.speed, rough, dt);
+      rig.update(model.root, sim.body.linvel(), sim.speed, rough, dt, model.lean);
     }
+    this.decorate(state === 'pause' ? 0 : dt);
     this.water?.update(dt);
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z);
     this.sky.update(rig.cam.position, model.root.position);
-    this.dust.resize(height, rig.cam.fov);
+    rig.cam.updateMatrixWorld();
+    this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor);
     if (state !== 'menu') {
       const info = this.run
         ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'
@@ -530,6 +568,8 @@ export class Session {
       if (o instanceof THREE.DirectionalLight) o.shadow.dispose();
     });
     this.roadTex?.dispose();
+    this.dust.dispose();
+    this.sky.dispose();
     this.phys.dispose();
   }
 }

@@ -1,6 +1,7 @@
 import { DIFFICULTIES, type DifficultyId } from '../data/difficulty';
 import { STAGES } from '../data/stages';
 import { VEHICLES, type VehicleId } from '../data/vehicles';
+import type { Quality } from '../gfx/post';
 import type { Rally } from '../rally/rally';
 
 export interface Options {
@@ -10,8 +11,10 @@ export interface Options {
   som: number;
   vozVolume: number;
   sombras: boolean;
+  /** 0 baixa, 1 média, 2 alta. */
+  qualidade: Quality;
 }
-export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true };
+export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true, qualidade: 2 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const RALLY = 'rd27.rali', OPTIONS = 'rd27.opcoes', BEST = 'rd27.recorde.';
@@ -72,6 +75,7 @@ export class Save {
     if (o.level && o.level in DIFFICULTIES) d.level = o.level;
     if (VEHICLES.some((v) => v.id === o.cat)) d.cat = o.cat!;
     for (const k of ['voz', 'sombras'] as const) if (typeof o[k] === 'boolean') d[k] = o[k];
+    if (o.qualidade === 0 || o.qualidade === 1 || o.qualidade === 2) d.qualidade = o.qualidade;
     for (const k of ['som', 'vozVolume'] as const) if (typeof o[k] === 'number' && o[k] >= 0 && o[k] <= 1) d[k] = o[k];
     return d;
   }

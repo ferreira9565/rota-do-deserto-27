@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Post, type Quality } from './gfx/post';
 import './ui/style.css';
 import { EngineSound } from './audio/engineSound';
 import { Input } from './core/input';
@@ -41,6 +42,7 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   let ratio = Math.min(devicePixelRatio, 1.5);
+  const post = new Post(renderer, matchMedia('(pointer: coarse)').matches ? (Math.min(opt.qualidade, 1) as Quality) : opt.qualidade);
   const hud = new Hud(), sound = new EngineSound(), input = new Input();
   sound.volume = opt.som;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -71,13 +73,14 @@ async function boot() {
     hud.reset();
     const train = kind === 'treino', level = DIFFICULTIES[rally && kind === 'rali' ? rally.level : opt.level];
     const o: SessionOpts = {
-      spec: vehicleById(cat), level, voice: opt.voz, voiceVolume: opt.vozVolume, auto: params.has('auto'), startAt: params.has('s') ? Number(params.get('s')) : undefined,
+      spec: vehicleById(cat), level, voice: opt.voz, voiceVolume: opt.vozVolume, auto: params.has('auto'), startAt: params.has('s') ? Number(params.get('s')) : undefined, shadowSize: post.quality === 2 ? 4096 : 2048,
       terrain: train ? new TrainingTerrain() : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
       best: train ? save.best(`treino.${cat}`) : null, onLap: (t) => save.record(`treino.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
     session = await Session.create(o, hud, sound, input);
+    session.attach(renderer);
     resize();
-    Object.assign(window, { __jogo: { session, renderer } });
+    Object.assign(window, { __jogo: { session, renderer, post } });
     busy = false;
   };
 
@@ -123,6 +126,7 @@ async function boot() {
     wire('o-som', (e) => (opt.som = Number(e.value)));
     wire('o-voz', (e) => (opt.vozVolume = Number(e.value)));
     wire('o-vozon', (e) => (opt.voz = e.checked));
+    wire('o-qualidade', (e) => (post.quality = opt.qualidade = Number(e.value) as Quality));
     wire('o-sombras', (e) => {
       opt.sombras = e.checked;
       renderer.shadowMap.enabled = e.checked;
@@ -320,10 +324,14 @@ async function boot() {
     input.pollMenu(state !== 'drive');
     session.frame(Math.min(raw, 0.1), state, renderer.domElement.height);
     if (!session) return;
-    renderer.render(session.scene, session.rig.cam);
+    session.render(post);
     // se o portátil não chega aos 60 fps, baixa a resolução aos poucos
     slow = state === 'drive' && raw > 0.021 && raw < 0.2 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 90 && ratio > 0.7) {
+    if (slow > 90 && post.quality > 0 && (ratio <= 1 || post.quality === 2)) {
+      post.quality--;
+      slow = 0;
+      hud.say('Qualidade gráfica reduzida para manter a fluidez', 2.4);
+    } else if (slow > 90 && ratio > 0.7) {
       ratio = Math.max(0.7, ratio - 0.2);
       slow = 0;
       resize();

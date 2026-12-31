@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { S, N_SURF, type Pressure } from '../src/data/surfaces';
-import { ULTIMATE } from '../src/data/vehicles';
+import { ULTIMATE, VEHICLES } from '../src/data/vehicles';
 import { Autopilot } from '../src/vehicle/autopilot';
 import { FIXED_DT, PhysicsWorld } from '../src/vehicle/physicsWorld';
 import { NO_INPUT, VehicleSim, type DriveInput } from '../src/vehicle/vehicleSim';
@@ -147,6 +147,67 @@ describe('condução do Ultimate', () => {
       expect(r.resto, JSON.stringify(r)).toBeLessThan(0.2);
       expect(r.adorno, JSON.stringify(r)).toBeLessThan(15);
       if (!r.hb) expect(r.beta, JSON.stringify(r)).toBeLessThan(40);
+    }
+  });
+
+  it('a carroçaria acusa as forças e cada veículo curva à sua maneira', async () => {
+    const r: Record<string, { agacha: number; mergulha: number; resposta: number; deriva: number }> = {};
+    for (const spec of VEHICLES.filter((v) => !v.bike)) {
+      phys = await PhysicsWorld.create(slab(S.gravilha));
+      const car = new VehicleSim(phys, spec);
+      car.place(0, 0, 0, -1);
+      const pitch = () => Math.asin(2 * (car.curr.qw * car.curr.qx - car.curr.qy * car.curr.qz)) * 57.3;
+      let agacha = 0, mergulha = 0, resposta = 0, t = 0;
+      run(car, 30, full, () => ((agacha = Math.max(agacha, pitch())), car.speed * 3.6 > 80));
+      run(car, 0.5, () => ({ ...NO_INPUT, brake: 1 }), () => { mergulha = Math.min(mergulha, pitch()); });
+      run(car, 30, full, () => car.speed * 3.6 > 80);
+      const g: number[] = [];
+      run(car, 1.4, () => ({ ...NO_INPUT, throttle: 0.5, steer: 1 }), () => (g.push(Math.abs(car.body.angvel().y) * car.speed), false));
+      const end = g.slice(-40).reduce((a, b) => a + b) / 40;
+      t = g.findIndex((q) => q > end * 0.63) * FIXED_DT;
+      resposta = t;
+      const v = car.body.linvel(), h = car.heading / 57.3;
+      const deriva = Math.abs(Math.atan2(v.x * Math.cos(h) + v.z * Math.sin(h), v.x * Math.sin(h) - v.z * Math.cos(h))) * 57.3;
+      r[spec.id] = { agacha, mergulha, resposta, deriva };
+      phys.dispose();
+      phys = undefined;
+    }
+    report(r);
+    for (const q of Object.values(r)) {
+      expect(q.agacha).toBeGreaterThan(1.5);
+      expect(q.mergulha).toBeLessThan(-1.2);
+      expect(q.resposta).toBeGreaterThan(0.08);
+      expect(q.resposta).toBeLessThan(0.35);
+      expect(q.deriva).toBeLessThan(40);
+    }
+    expect(r.ssv.agacha).toBeGreaterThan(r.ultimate.agacha);
+    expect(r.ultimate.deriva).toBeGreaterThan(r.stock.deriva);
+    expect(r.stock.deriva).toBeGreaterThan(r.camiao.deriva);
+  });
+
+  it('o acelerador solta a traseira e travar em curva não faz pião', async () => {
+    const curve = async (spec: (typeof VEHICLES)[number], throttle: number, brake: number) => {
+      phys = await PhysicsWorld.create(slab(S.gravilha));
+      const car = new VehicleSim(phys, spec);
+      car.place(0, 0, 0, -1);
+      run(car, 20, full, () => car.speed > 20);
+      run(car, 1, () => ({ ...NO_INPUT, throttle: 0.5, steer: 0.5 }));
+      const h = car.heading;
+      let d = 0;
+      run(car, 0.8, () => ({ ...NO_INPUT, throttle, brake, steer: 0.5 }), () => void (d += car.speed * FIXED_DT));
+      const turned = ((car.heading - h + 540) % 360) - 180, v = car.body.linvel(), a = car.heading / 57.3;
+      const deriva = Math.abs(Math.atan2(v.x * Math.cos(a) + v.z * Math.sin(a), v.x * Math.sin(a) - v.z * Math.cos(a))) * 57.3;
+      phys.dispose();
+      phys = undefined;
+      expect(deriva, `${spec.id} ${throttle} ${brake}`).toBeLessThan(35);
+      return turned / d;
+    };
+    const tab: unknown[] = [];
+    for (const v of VEHICLES) {
+      const gas = await curve(v, 1, 0), lift = await curve(v, 0, 0), brake = await curve(v, 0, 0.4), hard = await curve(v, 0, 1);
+      tab.push({ id: v.id, gas, lift, brake, hard });
+      report(tab.at(-1));
+      if (v.id === 'ultimate' || v.id === 'ssv' || v.id === 'challenger') expect(gas).toBeGreaterThan(lift * 1.3);
     }
   });
 

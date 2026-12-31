@@ -1,3 +1,4 @@
+import { QUALITIES } from '../gfx/post';
 import { DIFFICULTIES, type DifficultyId } from '../data/difficulty';
 import { rivalsFor } from '../data/rivals';
 import { STAGES, targetSeconds, type StageData } from '../data/stages';
@@ -139,7 +140,8 @@ export function optionsScreen(o: Options): string {
   const range = (id: string, n: string, v: number) => `<label class="campo">${n}<input type="range" id="${id}" min="0" max="1" step="0.05" value="${v}"></label>`;
   const check = (id: string, n: string, v: boolean) => `<label class="campo marca"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}>${n}</label>`;
   return `<h1>Opções</h1>${range('o-som', 'Volume do jogo', o.som)}${range('o-voz', 'Volume do copiloto', o.vozVolume)}
-    ${check('o-vozon', 'Voz do copiloto (as legendas ficam sempre)', o.voz)}${check('o-sombras', 'Sombras (desliga se o jogo estiver lento)', o.sombras)}
+    ${check('o-vozon', 'Voz do copiloto (as legendas ficam sempre)', o.voz)}${check('o-sombras', 'Sombras', o.sombras)}
+    <label class="campo">Qualidade gráfica (baixa se o jogo estiver lento)<select id="o-qualidade">${QUALITIES.map((q, i) => `<option value="${i}" ${i === o.qualidade ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
     ${KEYS}<p class="linha">Comando: manípulo esquerdo vira, gatilhos aceleram e travam, A trava de mão, B recupera, X cava, Y muda a câmara, LB repara, RB acerta o conta-quilómetros, cruzeta para a pressão e ±10 m.</p>
     <button class="bt" id="b-voltar">Voltar</button>`;
 }
