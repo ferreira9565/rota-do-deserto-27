@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Rota do Deserto 27</title>
+<meta name="claude:search" content="Jogo 3D de rally-raid no browser, em português. Conduz-se um protótipo 4x4 num circuito de treino com gravilha, pedra e dunas, gerindo balanço e pressão dos pneus. Painéis em papel de roadbook sobre um deserto low-poly ao fim da tarde.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+</head>
+<body>
+<canvas id="cena"></canvas>
+<div id="hud" hidden>
+  <div id="volta"><span id="v-tempo">0:00,0</span><small id="v-info"></small></div>
+  <div id="aviso" role="status"></div>
+  <div id="painel">
+    <div class="cel vel"><b id="p-vel">0</b><i>km/h</i><em id="p-mud">1</em></div>
+    <div class="cel cap"><b id="p-cap">000°</b><i>CAP</i></div>
+    <div class="cel piso"><i>Piso</i><b id="p-piso">Gravilha</b></div>
+    <div class="cel pres"><i>Pneus</i><b id="p-pres">Média</b><span class="niveis"><s></s><s></s><s></s></span></div>
+  </div>
+  <div id="cavar" hidden>
+    <strong>Atascado</strong>
+    <p id="cavar-txt"></p>
+    <div class="barra"><span class="zona"></span><span class="agulha" id="agulha"></span></div>
+    <div class="pas" id="pas"></div>
+    <button id="cavar-bt" type="button">Cavar</button>
+  </div>
+</div>
+<div id="toque" hidden>
+  <div><button data-t="left" aria-label="Esquerda">◀</button><button data-t="right" aria-label="Direita">▶</button></div>
+  <nav><button data-a="camera">Câmara</button><button data-a="pressDown">Pneus −</button><button data-a="pressUp">Pneus +</button><button data-a="recover">Recuperar</button><button data-a="pause">Pausa</button></nav>
+  <div><button data-t="brake">Travão</button><button data-t="gas">Gás</button></div>
+</div>
+<main id="menu">
+  <div class="folha">
+    <h1>Rota do Deserto 27</h1>
+    <p class="sub" id="m-sub">Treino de condução: 4,3 km de gravilha, pedra e dunas.</p>
+    <button id="arrancar" type="button" disabled>A preparar o terreno…</button>
+    <table>
+      <tr><td><kbd>W</kbd> <kbd>S</kbd></td><td>Acelerar, travar e marcha-atrás</td></tr>
+      <tr><td><kbd>A</kbd> <kbd>D</kbd></td><td>Virar (ou setas)</td></tr>
+      <tr><td><kbd>Espaço</kbd></td><td>Travão de mão</td></tr>
+      <tr><td><kbd>Q</kbd> <kbd>T</kbd></td><td>Pressão dos pneus (até 20 km/h)</td></tr>
+      <tr><td><kbd>E</kbd></td><td>Cavar, quando atascado</td></tr>
+      <tr><td><kbd>C</kbd></td><td>Mudar de câmara</td></tr>
+      <tr><td><kbd>R</kbd></td><td>Recuperar para a pista, +10 s</td></tr>
+      <tr><td><kbd>P</kbd></td><td>Pausa</td></tr>
+    </table>
+    <p class="dica"><mark>Nas dunas:</mark> ganha balanço antes da subida e levanta o pé na crista.</p>
+    <p class="nota">Projeto de fãs não oficial.</p>
+  </div>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
