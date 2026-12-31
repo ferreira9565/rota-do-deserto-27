@@ -73,6 +73,19 @@ export class EngineSound {
     this.roll.gain.setTargetAtTime(sim.airTime > 0.05 ? 0.02 : v * 0.55 + slip * 0.35, t, 0.05);
   }
 
+  beep(freq: number, seconds: number) {
+    const c = this.ctx;
+    if (!c) return;
+    const o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+    o.type = 'square';
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.09, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + seconds);
+    o.connect(g).connect(this.master);
+    o.start();
+    o.stop(t + seconds);
+  }
+
   thump(strength: number) {
     const c = this.ctx;
     if (!c) return;

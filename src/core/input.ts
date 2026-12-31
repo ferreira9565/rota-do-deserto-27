@@ -1,13 +1,14 @@
 import type { DriveInput } from '../vehicle/vehicleSim';
 import { clamp } from './math';
 
-export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp';
+export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice';
 
 const KEYS: Record<string, Action> = {
   KeyC: 'camera', KeyR: 'recover', KeyP: 'pause', Escape: 'pause', KeyE: 'dig', KeyQ: 'pressDown', KeyT: 'pressUp',
+  KeyF: 'sync', KeyZ: 'odoMinus', KeyX: 'odoPlus', KeyG: 'repair', KeyV: 'voice',
 };
 /** Botões do comando (mapa normalizado). */
-const PAD: [number, Action][] = [[3, 'camera'], [1, 'recover'], [9, 'pause'], [2, 'dig'], [14, 'pressDown'], [15, 'pressUp']];
+const PAD: [number, Action][] = [[3, 'camera'], [1, 'recover'], [9, 'pause'], [2, 'dig'], [14, 'pressDown'], [15, 'pressUp'], [5, 'sync'], [13, 'odoMinus'], [12, 'odoPlus'], [4, 'repair']];
 
 /** Junta teclado, comando e toque num único estado de condução. */
 export class Input {
@@ -15,7 +16,8 @@ export class Input {
   private down = new Set<string>();
   private pad = new Set<Action>();
   private steer = 0;
-  constructor(private onAction: (a: Action) => void) {
+  onAction: (a: Action) => void = () => {};
+  constructor() {
     addEventListener('keydown', (e) => {
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;

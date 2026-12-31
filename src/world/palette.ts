@@ -40,6 +40,21 @@ export const TRAINING_PALETTE: Palette = {
   haze: [260, 1500],
 };
 
+export const CHEGAGA: Palette = {
+  ...TRAINING_PALETTE,
+  ground: ['#9c8163', '#77685a', '#d3a56b', '#e0a059', '#dc8a45', '#5d7f82'],
+  groundAlt: ['#86694f', '#5f554c', '#c1925c', '#e9b06c', '#cd7437', '#5d7f82'],
+  mark: '#e2c79c',
+  skyTop: '#2f7dc6',
+  skyLow: '#f4e2bd',
+  fog: '#e9d3ab',
+  sun: '#ffe6bb',
+  sunIntensity: 3.4,
+  sunAzimuth: 128,
+  sunElevation: 31,
+  haze: [280, 1550],
+};
+
 export function sunDirection(p: Palette): THREE.Vector3 {
   const a = (p.sunAzimuth * Math.PI) / 180, e = (p.sunElevation * Math.PI) / 180;
   return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e));

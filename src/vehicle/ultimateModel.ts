@@ -100,6 +100,7 @@ export class UltimateModel {
   private screen: CanvasRenderingContext2D;
   private screenTex: THREE.CanvasTexture;
   private lastScreen = '';
+  private speedScreen: THREE.Object3D[] = [];
 
   constructor(private spec: VehicleSpec, private hardpointY: number) {
     const add = (g: THREE.BufferGeometry, m: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0, parent: THREE.Object3D = this.shell) => {
@@ -247,10 +248,25 @@ export class UltimateModel {
     this.screen = c.getContext('2d')!;
     this.screenTex = new THREE.CanvasTexture(c);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
-    const scr = add(new THREE.PlaneGeometry(0.3, 0.19), new THREE.MeshBasicMaterial({ map: this.screenTex }), 0.1, 1.1, -0.42, cp);
+    const scr = this.speedScreen[0] = add(new THREE.PlaneGeometry(0.3, 0.19), new THREE.MeshBasicMaterial({ map: this.screenTex }), 0.1, 1.1, -0.42, cp);
     scr.rotation.set(-0.2, -0.22, 0);
-    add(new THREE.BoxGeometry(0.33, 0.22, 0.03), dark, 0.103, 1.098, -0.44, cp).rotation.set(-0.2, -0.22, 0);
+    this.speedScreen[1] = add(new THREE.BoxGeometry(0.33, 0.22, 0.03), dark, 0.103, 1.098, -0.44, cp);
+    this.speedScreen[1].rotation.set(-0.2, -0.22, 0);
     cp.visible = false;
+  }
+
+  /** Tablet do roadbook à direita do volante. */
+  mountRoadbook(tex: THREE.Texture) {
+    const h = 0.4, w = (h * 720) / 860;
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.025, h + 0.025, 0.02), new THREE.MeshLambertMaterial({ color: '#1d1c1b' }));
+    b.position.z = -0.012;
+    const g = new THREE.Group();
+    g.add(p, b);
+    g.position.set(0.07, 1.06, -0.38);
+    g.rotation.set(-0.12, -0.3, 0);
+    this.cockpit.add(g);
+    for (const o of this.speedScreen) o.position.x = 0.5;
   }
 
   setInterior(on: boolean) {

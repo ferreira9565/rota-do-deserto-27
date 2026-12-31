@@ -10,10 +10,10 @@ export class DigGame {
   private lock = 0;
   constructor(private onFinish: () => void) {
     $('pas').innerHTML = '<s></s>'.repeat(TOTAL);
-    $('cavar-bt').addEventListener('pointerdown', (e) => {
+    $('cavar-bt').onpointerdown = (e) => {
       e.preventDefault();
       this.hit();
-    });
+    };
   }
 
   open() {
@@ -23,6 +23,11 @@ export class DigGame {
     this.text('Carrega em E quando a agulha estiver no amarelo.');
     this.draw();
     $('cavar').hidden = false;
+  }
+
+  dispose() {
+    this.close();
+    $('cavar-bt').onpointerdown = null;
   }
 
   close() {

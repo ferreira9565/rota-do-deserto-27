@@ -3,6 +3,7 @@ export interface VehicleSpec {
   id: string;
   nome: string;
   descricao: string;
+  copilot: boolean;
   mass: number;
   /** Inércia principal: x = arfagem, y = guinada, z = rolamento. */
   inertia: [number, number, number];
@@ -43,6 +44,7 @@ export const ULTIMATE: VehicleSpec = {
   id: 'ultimate',
   nome: 'Ultimate',
   descricao: 'Protótipo 4x4',
+  copilot: true,
   mass: 2010,
   inertia: [3300, 3700, 1500],
   comY: 0.2,

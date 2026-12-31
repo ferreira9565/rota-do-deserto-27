@@ -14,6 +14,8 @@ export interface Terrain {
   /** Presença da pista marcada no chão, 0 a 1. */
   trackMark(x: number, z: number): number;
   boulders(cx: number, cz: number): Boulder[];
+  readonly houses: House[];
+  readonly palms: Palm[];
 }
 
 /**
@@ -28,4 +30,7 @@ export function heightGrid(t: Terrain, x0: number, z0: number, size: number, n: 
   return g;
 }
 
+/** Casa de adobe: caixa com colisão. */
+export interface House { x: number; z: number; w: number; d: number; h: number; rot: number; tint: number }
+export interface Palm { x: number; z: number; h: number; rot: number }
 export interface Boulder { x: number; y: number; z: number; r: number; rot: number }

@@ -1,0 +1,466 @@
+import { clamp01, lerp, smoothstep } from '../core/math';
+import { Noise2 } from '../core/noise';
+import { hashCell, makeRng, type Rng } from '../core/rng';
+import { trackLength, type Biome, type StageData, type StageGen } from '../data/stages';
+import { N_SURF, S, type Weights } from '../data/surfaces';
+import { angleDiff, bearing, HAZARD_SPEED, type Hazard, type Level, type Note, type Waypoint, type Zone } from '../nav/notes';
+import { duneField } from './dunes';
+import { CHUNK, type Boulder, type House, type Palm, type Terrain } from './terrain';
+import { Track, type Nearest } from './track';
+
+const HALF = 4.5;
+const FLAT = 22;
+type P2 = [number, number];
+interface Junction { x: number; z: number; t: number; s: number; branches: Track[] }
+
+/** Mundo de uma especial: percurso, relevo, perigos e notas, tudo a partir da seed. */
+export class StageTerrain implements Terrain {
+  readonly seed: number;
+  readonly track: Track;
+  readonly hazards: Hazard[] = [];
+  readonly zones: Zone[] = [];
+  readonly waypoints: Waypoint[] = [];
+  readonly notes: Note[] = [];
+  readonly houses: House[] = [];
+  readonly palms: Palm[] = [];
+  private readonly gen: StageGen;
+  private n: Noise2;
+  private near: Nearest = { dist: 0, s: 0, side: 0 };
+  private nearB: Nearest = { dist: 0, s: 0, side: 0 };
+  private d = { h: 0, crest: 0 };
+  private bw: Record<Biome, number> = { vale: 0, erg: 0, reg: 0 };
+  private junctions: Junction[] = [];
+  private branches: Track[] = [];
+  private radius = 1200;
+  private readonly arc = 5.2;
+  private readonly a0: number;
+  private hazardAt = new Map<number, Hazard[]>();
+
+  constructor(readonly stage: StageData) {
+    const g = stage.gen;
+    if (!g) throw new Error(`${stage.nome} ainda não tem percurso`);
+    this.gen = g;
+    this.seed = g.seed;
+    this.n = new Noise2(g.seed);
+    this.a0 = ((g.rumo - 90) * Math.PI) / 180;
+    this.track = this.layout(trackLength(stage));
+    this.makeZones();
+    this.makeHazards();
+    this.makeProfile();
+    this.makeCrests();
+    this.makeNotes();
+    this.makeVillages();
+  }
+
+  // ---------------------------------------------------------------- percurso
+
+  /** Curva de base: circuito em arco largo ou linha. */
+  private basePoint(t: number): { x: number; z: number; nx: number; nz: number } {
+    if (this.gen.forma === 'circuito') {
+      const a = this.a0 + t * this.arc;
+      const c = Math.sin(a), s = -Math.cos(a);
+      return { x: c * this.radius, z: s * this.radius, nx: c, nz: s };
+    }
+    const a = (this.gen.rumo * Math.PI) / 180, L = this.radius * this.arc;
+    return { x: Math.sin(a) * L * t, z: -Math.cos(a) * L * t, nx: Math.cos(a), nz: Math.sin(a) };
+  }
+
+  /** Fração do percurso correspondente a um ponto do mundo. */
+  private progress(x: number, z: number): number {
+    if (this.gen.forma === 'circuito') {
+      let a = Math.atan2(x, -z) - this.a0;
+      const gap = (Math.PI * 2 - this.arc) / 2;
+      a = ((((a + gap) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - gap;
+      return a / this.arc;
+    }
+    const a = (this.gen.rumo * Math.PI) / 180;
+    return (x * Math.sin(a) - z * Math.cos(a)) / (this.radius * this.arc);
+  }
+
+  private biomeAt(t: number): Biome {
+    return this.gen.biomas.find((b) => t < b.ate)?.tipo ?? this.gen.biomas[this.gen.biomas.length - 1].tipo;
+  }
+
+  private layout(target: number): Track {
+    let track!: Track;
+    this.radius = (target * 0.94) / this.arc;
+    for (let it = 0; it < 7; it++) {
+      const rng = makeRng(this.seed + 1);
+      const count = Math.round(target / 385);
+      const pts: { p: P2; t: number }[] = [];
+      let side = rng() < 0.5 ? -1 : 1;
+      for (let i = 0; i <= count; i++) {
+        const end = i === 0 || i === count;
+        const t = clamp01((i + (end ? 0 : (rng() - 0.5) * 0.36)) / count);
+        const erg = this.biomeAt(t) === 'erg';
+        const off = (55 + rng() * 85) * side * (erg ? 0.9 : 1);
+        if (rng() < 0.78) side = -side;
+        const b = this.basePoint(t), o = end ? 0 : off;
+        pts.push({ p: [b.x + b.nx * o, b.z + b.nz * o], t });
+      }
+      const line: P2[] = [pts[0].p];
+      this.junctions = [];
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1].p, b = pts[i].p, l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const ux = (b[0] - a[0]) / l, uz = (b[1] - a[1]) / l;
+        const at = (d: number, w = 0): P2 => [a[0] + ux * d - uz * w, a[1] + uz * d + ux * w];
+        const erg = this.biomeAt((pts[i].t + pts[i - 1].t) / 2) === 'erg', CUT = 30;
+        if (i > 1) line.push(at(CUT));
+        const wob = erg ? 5 : 13, inner = Math.max(1, Math.round((l - 2 * CUT) / 95));
+        for (let k = 1; k <= inner; k++) line.push(at(CUT + ((l - 2 * CUT) * k) / (inner + 1), (rng() - 0.5) * 2 * wob));
+        if (i < pts.length - 1) {
+          line.push(at(l - CUT));
+          const c = pts[i + 1].p, m = Math.hypot(c[0] - b[0], c[1] - b[1]);
+          const q: P2 = [b[0] + ((c[0] - b[0]) / m) * CUT, b[1] + ((c[1] - b[1]) / m) * CUT], p = at(l - CUT);
+          const j: P2 = [b[0] * 0.5 + (p[0] + q[0]) * 0.25, b[1] * 0.5 + (p[1] + q[1]) * 0.25];
+          line.push(j);
+          this.junctions.push({ x: j[0], z: j[1], t: pts[i].t, s: 0, branches: [] });
+        } else line.push(b);
+      }
+      track = new Track(line, false);
+      if (Math.abs(track.length / target - 1) < 0.004) break;
+      this.radius *= 1 + (target / track.length - 1) * 1.05;
+    }
+    const rng = makeRng(this.seed + 2);
+    for (const j of this.junctions) {
+      j.s = track.nearest(j.x, j.z, this.near).s;
+      if (this.biomeAt(j.t) !== 'erg') this.addBranches(track, j, rng);
+    }
+    return track;
+  }
+
+  /** Pistas secundárias: quem não ler a tulipa segue por elas. */
+  private addBranches(track: Track, j: Junction, rng: Rng) {
+    const a = track.pointAt(j.s - 34), b = track.pointAt(j.s + 34);
+    const inn = bearing(a.dx, a.dz), out = bearing(b.dx, b.dz);
+    const want = [inn, inn + (angleDiff(out, inn) > 0 ? -58 : 58)];
+    let made = 0;
+    want.forEach((w, i) => {
+      if (made > 0 && rng() < 0.6) return;
+      if (Math.abs(angleDiff(w, out)) < 30 || (i === 1 && rng() < 0.35)) return;
+      const len = 240 + rng() * 160, bend = (rng() - 0.5) * 0.7;
+      const pts: P2[] = [];
+      for (let k = 0; k <= 5; k++) {
+        const h = (w * Math.PI) / 180 + bend * (k / 5), d = (len * k) / 5;
+        pts.push([j.x + Math.sin(h) * d, j.z - Math.cos(h) * d]);
+      }
+      const br = new Track(pts, false, 4, 12);
+      j.branches.push(br);
+      this.branches.push(br);
+      made++;
+    });
+  }
+
+  private makeZones() {
+    for (const v of this.gen.aldeias) {
+      // no meio do troço direito mais próximo
+      let best = this.track.length * v.t, bd = Infinity;
+      for (let i = 1; i < this.junctions.length; i++) {
+        const a = this.junctions[i - 1].s, b = this.junctions[i].s, m = (a + b) / 2;
+        if (b - a > 330 && Math.abs(m - v.t * this.track.length) < bd) {
+          bd = Math.abs(m - v.t * this.track.length);
+          best = m;
+        }
+      }
+      this.zones.push({ from: best - 95, to: best + 95, limit: 50, nome: v.nome });
+    }
+  }
+
+  private makeHazards() {
+    const rng = makeRng(this.seed + 3), L = this.track.length;
+    const stops = [0, ...this.junctions.map((j) => j.s), L];
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1] + (i === 1 ? 160 : 85), b = stops[i] - (i === stops.length - 1 ? 130 : 85);
+      const r = rng(), u = rng(), v = rng(), m = (a + b) / 2;
+      if (b - a < 60 || this.zones.some((z) => m > z.from - 160 && m < z.to + 160)) continue;
+      const s = lerp(a, b, u);
+      const p = this.track.pointAt(s), biome = this.biomeAt(this.progress(p.x, p.z));
+      if (biome === 'erg') continue;
+      const level = (v < 0.38 ? 1 : v < 0.76 ? 2 : 3) as Level;
+      const kind = biome === 'vale' ? (r < 0.42 ? 'oued' : r < 0.72 ? 'vala' : 'lomba') : r < 0.38 ? 'pedras' : r < 0.74 ? 'vala' : 'lomba';
+      this.addHazard({ s, kind, level });
+    }
+  }
+
+  private addHazard(h: Hazard) {
+    this.hazards.push(h);
+    for (let k = Math.floor((h.s - 45) / 32); k <= Math.floor((h.s + 45) / 32); k++) {
+      const l = this.hazardAt.get(k);
+      if (l) l.push(h);
+      else this.hazardAt.set(k, [h]);
+    }
+  }
+
+  private makeProfile() {
+    const t = this.track;
+    const raw = Array.from({ length: t.n }, (_, i) => this.base(t.x[i], t.z[i]));
+    for (let i = 0; i < t.n; i++) {
+      const w = this.biomes(t.x[i], t.z[i]).erg > 0.5 ? 5 : 4;
+      let s = 0, c = 0;
+      for (let k = -w; k <= w; k++) {
+        const g = w + 1 - Math.abs(k);
+        s += raw[Math.min(t.n - 1, Math.max(0, i + k))] * g;
+        c += g;
+      }
+      t.h[i] = s / c;
+    }
+    // nivela a partida e a chegada
+    for (const [from, dir] of [[0, 1], [t.n - 1, -1]])
+      for (let k = 8; k >= 0; k--) t.h[from + dir * k] = lerp(t.h[from + dir * 8], t.h[from + dir * k], (k / 8) * 0.6);
+  }
+
+  /** Perigos que nascem do próprio relevo: cristas de duna ao longo da linha. */
+  private makeCrests() {
+    const L = this.track.length, st = 2, h = new Float32Array(Math.ceil(L / st) + 1);
+    for (let i = 0; i < h.length; i++) {
+      const p = this.track.pointAt(i * st);
+      h[i] = this.height(p.x, p.z);
+    }
+    const found: { s: number; v: number }[] = [];
+    for (let i = 20; i < h.length - 40; i++) {
+      const p = this.track.pointAt(i * st);
+      if (this.biomes(p.x, p.z).erg < 0.5) continue;
+      if ((h[i] - h[i - 3]) - (h[i + 3] - h[i]) < 0.5) continue; // só pontos convexos
+      const v = safeJump(h, i, st);
+      if (v < 27) found.push({ s: i * st, v });
+    }
+    found.sort((a, b) => a.v - b.v);
+    const kept: Hazard[] = [];
+    for (const f of found)
+      if (kept.every((q) => Math.abs(q.s - f.s) > 60)) kept.push({ s: f.s, kind: 'duna', level: f.v < 14 ? 3 : f.v < 20 ? 2 : 1 });
+    this.hazards.push(...kept);
+    this.hazards.sort((a, b) => a.s - b.s);
+  }
+
+  private makeNotes() {
+    const t = this.track, L = t.length, notes = this.notes;
+    const p0 = t.pointAt(30);
+    notes.push({ s: 0, kind: 'partida', cap: Math.round(bearing(p0.dx, p0.dz)) % 360, turn: 0, danger: 0, offroad: false, branches: [] });
+    this.junctions.forEach((j, i) => {
+      const erg = this.biomeAt(j.t) === 'erg';
+      const a = t.pointAt(j.s - 36), b = t.pointAt(j.s + 36), nx = this.junctions[i + 1] ?? { ...t.pointAt(L), branches: [] };
+      const inn = bearing(a.dx, a.dz), cap = bearing(nx.x - j.x, nx.z - j.z);
+      const wp = erg || i % 2 === 1;
+      if (wp) this.waypoints.push({ s: j.s, x: j.x, z: j.z, r: erg ? 55 : 40 });
+      notes.push({
+        s: j.s, kind: erg ? 'rumo' : 'cruzamento', cap: Math.round(cap) % 360, turn: angleDiff(bearing(b.dx, b.dz), inn),
+        danger: 0, offroad: erg, wp: wp ? this.waypoints.length : undefined, branches: j.branches,
+      });
+    });
+    const end = t.pointAt(L);
+    this.waypoints.push({ s: L, x: end.x, z: end.z, r: 14 });
+    const capAt = (s: number) => {
+      const p = t.pointAt(s + 12);
+      return Math.round(bearing(p.dx, p.dz)) % 360;
+    };
+    for (const z of this.zones) {
+      notes.push({ s: z.from, kind: 'dz', cap: capAt(z.from), turn: 0, danger: 0, offroad: false, limit: z.limit, branches: [] });
+      notes.push({ s: z.to, kind: 'fz', cap: capAt(z.to), turn: 0, danger: 0, offroad: false, branches: [] });
+    }
+    notes.push({ s: L, kind: 'chegada', cap: capAt(L - 14), turn: 0, danger: 0, offroad: false, wp: this.waypoints.length, branches: [] });
+    for (const h of this.hazards) {
+      const close = notes.find((q) => Math.abs(q.s - h.s) < 45);
+      if (!close) {
+        const p = t.pointAt(h.s);
+        notes.push({ s: h.s, kind: 'perigo', cap: capAt(h.s), turn: 0, danger: h.level, hazard: h.kind, offroad: this.biomes(p.x, p.z).erg > 0.5, branches: [] });
+      } else if (h.level > close.danger) {
+        close.danger = h.level;
+        close.hazard = h.kind;
+      }
+    }
+    notes.sort((a, b) => a.s - b.s);
+  }
+
+  private makeVillages() {
+    const rng = makeRng(this.seed + 4), t = this.track;
+    for (const z of this.zones) {
+      for (let s = z.from + 8; s < z.to; s += 13)
+        for (const k of [-1, 1]) {
+          const row = rng() < 0.55 ? 1 : 2;
+          for (let q = 0; q < row; q++) {
+            if (rng() < 0.22) continue;
+            const p = t.pointAt(s + rng() * 5), off = (13 + q * 15 + rng() * 5) * k;
+            const x = p.x - p.dz * off, zz = p.z + p.dx * off;
+            this.houses.push({ x, z: zz, w: 6 + rng() * 4, d: 6 + rng() * 4, h: 2.8 + rng() * 1.4 + (rng() < 0.18 ? 3 : 0), rot: Math.atan2(-p.dx, -p.dz) + (rng() - 0.5) * 0.25, tint: rng() });
+          }
+        }
+      for (let i = 0; i < 46; i++) {
+        const p = t.pointAt(lerp(z.from - 130, z.to + 130, rng())), off = (11 + rng() * 75) * (rng() < 0.5 ? -1 : 1);
+        this.palms.push({ x: p.x - p.dz * off, z: p.z + p.dx * off, h: 5 + rng() * 5, rot: rng() * 6.28 });
+      }
+    }
+    const free = (x: number, z: number) =>
+      this.track.nearest(x, z, this.near).dist > 9 && this.branches.every((b) => b.nearest(x, z, this.nearB).dist > 8);
+    const inHouse = (x: number, z: number) => this.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 8);
+    this.palms.splice(0, Infinity, ...this.palms.filter((p) => free(p.x, p.z) && !inHouse(p.x, p.z)));
+  }
+
+  // ----------------------------------------------------------------- relevo
+
+  private biomes(x: number, z: number) {
+    const t = this.progress(x, z) + this.n.get(x / 170 + 4, z / 170) * 0.011 + this.n.get(x / 55, z / 55 + 8) * 0.003;
+    const b = this.bw, L = this.gen.biomas, e = 0.012;
+    b.vale = b.erg = b.reg = 0;
+    let left = 1;
+    for (let i = 0; i < L.length; i++) {
+      const k = i === L.length - 1 ? 1 : 1 - smoothstep(L[i].ate - e, L[i].ate + e, t);
+      const w = left * k;
+      b[L[i].tipo] += w;
+      left -= w;
+      if (left < 1e-4) break;
+    }
+    return b;
+  }
+
+  /** Bioma dominante num ponto (para o HUD e testes). */
+  isErg(x: number, z: number) {
+    return this.biomes(x, z).erg > 0.5;
+  }
+
+  private base(x: number, z: number): number {
+    const n = this.n, { vale, erg, reg } = this.biomes(x, z);
+    let h = n.fbm(x / 700, z / 700, 3) * 24;
+    if (vale > 0) {
+      // montículos presos pela erva-camelo
+      const tuft = Math.max(0, n.get(x / 8.5, z / 8.5) - 0.12);
+      h += vale * (n.get(x / 120, z / 120) * 2 + n.get(x / 34, z / 34) * 0.5 + tuft * 1.1);
+    }
+    if (reg > 0) {
+      const r = 1 - Math.abs(n.get(x / 180, z / 180 + 3));
+      h += reg * (r * r * 6 + n.get(x / 40, z / 40) * 0.8 + n.get(x / 11, z / 11) * 0.22);
+    }
+    if (erg > 0) {
+      duneField(n, x, z, this.gen.dunas, this.d);
+      h += erg * this.d.h;
+    }
+    return h;
+  }
+
+  private hazardHeight(s: number): number {
+    const list = this.hazardAt.get(Math.floor(s / 32));
+    if (!list) return 0;
+    let y = 0;
+    for (const h of list) {
+      const d = Math.abs(s - h.s), i = h.level - 1;
+      if (h.kind === 'vala') {
+        const w = 4 + i * 0.8;
+        if (d < w) y -= [0.4, 0.7, 1.1][i] * (1 - (d / w) ** 2) ** 2;
+      } else if (h.kind === 'lomba') {
+        const w = 13 - i;
+        if (d < w) y += [0.8, 1.25, 1.75][i] * Math.cos((d / w) * Math.PI * 0.5) ** 2;
+      } else if (h.kind === 'oued') {
+        const w = 17 + i * 3;
+        y -= [0.8, 1.2, 1.7][i] * (1 - smoothstep(w - 7 + i, w, d));
+      } else if (h.kind === 'pedras' && d < 26) y += this.n.get(s / 3.1, h.s) * (0.1 + i * 0.05) * (1 - smoothstep(18, 26, d));
+    }
+    return y;
+  }
+
+  height(x: number, z: number): number {
+    const h = this.base(x, z), erg = this.bw.erg;
+    const q = this.track.nearest(x, z, this.near);
+    if (q.dist > FLAT) return h;
+    const k = 1 - smoothstep(HALF, FLAT, q.dist);
+    return lerp(h, this.track.heightAt(q.s), k * (1 - 0.3 * erg)) + this.hazardHeight(q.s) * k;
+  }
+
+  trackMark(x: number, z: number): number {
+    const q = this.track.nearest(x, z, this.near);
+    const edge = this.n.get(x / 7, z / 7) * 1.1;
+    let m = q.dist < 9 ? 1 - smoothstep(HALF - 1.4, HALF + 1.2, q.dist + edge) : 0;
+    if (m < 1)
+      for (const b of this.branches) {
+        const w = b.nearest(x, z, this.nearB);
+        if (w.dist < 7) m = Math.max(m, (1 - smoothstep(HALF - 2, HALF + 0.6, w.dist + edge)) * (1 - smoothstep(0.65, 1, w.s / b.length)) * 0.9);
+      }
+    return m > 0 ? m * (1 - this.biomes(x, z).erg) : 0;
+  }
+
+  weights(x: number, z: number, out: Weights): Weights {
+    for (let i = 0; i < N_SURF; i++) out[i] = 0;
+    const mark = this.trackMark(x, z), n = this.n;
+    const { vale, erg, reg } = this.biomes(x, z);
+    if (vale > 0) {
+      const soft = smoothstep(0.2, 0.5, n.get(x / 44 + 50, z / 44)) * (1 - mark * 0.75);
+      const grav = smoothstep(0.05, 0.4, n.get(x / 70, z / 70 + 31)) * (1 - soft) * 0.8;
+      out[S.areiaMole] += vale * soft;
+      out[S.gravilha] += vale * grav;
+      out[S.areiaDura] += vale * (1 - soft - grav);
+    }
+    if (reg > 0) {
+      const stone = smoothstep(-0.1, 0.35, n.get(x / 52, z / 52 + 12)) * (1 - mark * 0.7);
+      out[S.pedra] += reg * stone;
+      out[S.gravilha] += reg * (1 - stone);
+    }
+    if (erg > 0) {
+      duneField(n, x, z, this.gen.dunas, this.d);
+      const up = smoothstep(0.1, 0.42, this.d.crest);
+      const soft = up * smoothstep(0.05, 0.35, n.get(x / 40 - 30, z / 40)) * 0.75;
+      out[S.areiaDura] += erg * (1 - up);
+      out[S.areiaMole] += erg * soft;
+      out[S.duna] += erg * (up - soft);
+    }
+    const q = this.track.nearest(x, z, this.near);
+    if (q.dist < FLAT) {
+      const list = this.hazardAt.get(Math.floor(q.s / 32));
+      if (list)
+        for (const h of list) {
+          if (h.kind !== 'oued' && h.kind !== 'pedras') continue;
+          const w = h.kind === 'oued' ? 15 + h.level * 3 : 24;
+          const k = (1 - smoothstep(w - 4, w, Math.abs(q.s - h.s))) * (1 - smoothstep(14, FLAT, q.dist)) * 0.9;
+          for (let i = 0; i < N_SURF; i++) out[i] *= 1 - k;
+          out[h.kind === 'oued' ? S.areiaMole : S.pedra] += k;
+        }
+    }
+    return out;
+  }
+
+  boulders(cx: number, cz: number): Boulder[] {
+    const rng = makeRng(hashCell(this.seed + 5, cx, cz)), list: Boulder[] = [];
+    for (let i = 0; i < 7; i++) {
+      const x = (cx + rng()) * CHUNK, z = (cz + rng()) * CHUNK, pick = rng(), size = rng(), rot = rng() * 6.283;
+      const { vale, reg } = this.biomes(x, z);
+      if (pick > reg * 0.6 + vale * 0.06) continue;
+      const r = 0.4 + size * size * 1.4;
+      if (this.track.nearest(x, z, this.near).dist < HALF + 3 + r) continue;
+      if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < HALF + r)) continue;
+      if (this.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 8 + r)) continue;
+      list.push({ x, y: this.height(x, z) - r * 0.3, z, r, rot });
+    }
+    return list;
+  }
+
+  /** Velocidade prudente em m/s num ponto da pista, segundo o roadbook. */
+  safeSpeed(s: number): number {
+    let v = Infinity;
+    for (const z of this.zones) if (s > z.from - 6 && s < z.to + 2) v = Math.min(v, (z.limit - 4) / 3.6);
+    for (const h of this.hazards) {
+      const w = h.kind === 'oued' || h.kind === 'pedras' ? 24 : 9;
+      if (Math.abs(s - h.s) < w) v = Math.min(v, HAZARD_SPEED[h.kind][h.level - 1] / 3.6);
+    }
+    return v;
+  }
+}
+
+/** Maior velocidade (m/s) a que o salto na amostra `i` aterra a menos de 4,8 m/s contra o solo. */
+export function safeJump(h: Float32Array, i: number, st: number): number {
+  const slope = Math.atan2(h[i] - h[i - 2], 2 * st);
+  for (let v = 8; v < 34; v += 1) {
+    const vx = v * Math.cos(slope);
+    let vy = v * Math.sin(slope), y = h[i], x = 0;
+    const dt = 0.03;
+    for (let k = 0; k < 120; k++) {
+      x += vx * dt;
+      vy -= 9.81 * dt;
+      y += vy * dt;
+      const u = i + x / st, j = Math.floor(u);
+      if (j >= h.length - 2) return 34;
+      const g = h[j] + (h[j + 1] - h[j]) * (u - j);
+      if (y > g) continue;
+      const a = Math.atan2(h[j + 1] - h[j - 1], 2 * st);
+      if (vx * Math.sin(a) - vy * Math.cos(a) > 4.8) return v - 1;
+      break;
+    }
+  }
+  return 34;
+}

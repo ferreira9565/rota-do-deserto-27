@@ -62,6 +62,19 @@ export class PhysicsWorld {
           RAPIER.ColliderDesc.ball(b.r * 0.95).setTranslation(b.x, b.y, b.z).setFriction(0.3).setRestitution(0.1),
         ),
       );
+    const inside = (p: { x: number; z: number }) => Math.floor(p.x / CHUNK) === cx && Math.floor(p.z / CHUNK) === cz;
+    for (const h of this.terrain.houses)
+      if (inside(h))
+        cols.push(
+          this.world.createCollider(
+            RAPIER.ColliderDesc.cuboid(h.w / 2, h.h / 2 + 1, h.d / 2)
+              .setTranslation(h.x, this.terrain.height(h.x, h.z) + h.h / 2 - 1, h.z)
+              .setRotation({ x: 0, y: Math.sin(h.rot / 2), z: 0, w: Math.cos(h.rot / 2) })
+              .setFriction(0.3),
+          ),
+        );
+    for (const p of this.terrain.palms)
+      if (inside(p)) cols.push(this.world.createCollider(RAPIER.ColliderDesc.cylinder(2, 0.22).setTranslation(p.x, this.terrain.height(p.x, p.z) + 1.5, p.z)));
     return cols;
   }
 

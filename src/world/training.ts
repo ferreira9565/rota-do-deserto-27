@@ -11,6 +11,8 @@ const HALF = 5;
 /** Terreno de treino: gravilha ao centro, planalto de pedra a oeste, dunas a leste. */
 export class TrainingTerrain implements Terrain {
   readonly track: Track;
+  readonly houses = [];
+  readonly palms = [];
   private n: Noise2;
   private near: Nearest = { dist: 0, s: 0, side: 0 };
   private d = { h: 0, crest: 0 };

@@ -6,7 +6,7 @@ import type { DriveInput, VehicleSim } from './vehicleSim';
 export class Autopilot {
   private near = { dist: 0, s: 0, side: 0 };
   s = 0;
-  constructor(private track: Track, private car: VehicleSim, private pace = 1) {}
+  constructor(private track: Track, private car: VehicleSim, private pace = 1, private limit?: (s: number) => number) {}
 
   drive(): DriveInput {
     const { car, track } = this, p = car.curr;
@@ -21,7 +21,8 @@ export class Autopilot {
     for (let d = 0; d < 90; d += 8) {
       const k = Math.abs(track.curvature(this.s + d));
       const corner = Math.sqrt((4.6 * this.pace) / Math.max(k, 0.002));
-      vMax = Math.min(vMax, Math.sqrt(corner * corner + 2 * 3.6 * d));
+      const top = Math.min(corner, this.limit?.(this.s + d) ?? Infinity);
+      vMax = Math.min(vMax, Math.sqrt(top * top + 2 * 3.6 * d));
     }
     const dv = vMax - v;
     return { throttle: clamp(dv * 0.35 + 0.25, 0, 1), brake: clamp(-dv * 0.25, 0, 1), steer: clamp(err * 2.6, -1, 1), handbrake: false };

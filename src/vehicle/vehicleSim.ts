@@ -3,6 +3,7 @@ import { clamp, clamp01, lerp, smoothstep } from '../core/math';
 import { Noise2 } from '../core/noise';
 import { N_SURF, PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
+import { Damage } from './damage';
 import { FIXED_DT, type PhysicsWorld } from './physicsWorld';
 
 export interface DriveInput {
@@ -77,8 +78,10 @@ export class VehicleSim {
   /** Pior impacto desde a última leitura (m/s contra o solo). */
   private impact = 0;
   upsideDown = 0;
+  readonly damage = new Damage();
   readonly surface = new Float32Array(N_SURF);
 
+  private lastLin: V3 | null = null;
   private shift = 0;
   private shiftHold = 0;
   private stuckTime = 0;
@@ -158,6 +161,7 @@ export class VehicleSim {
     this.gear = 0;
     this.steerAngle = this.throttle = this.airTime = this.stuckTime = this.upsideDown = this.impact = 0;
     this.stuck = this.reversing = false;
+    this.lastLin = null;
     this.readPose(this.curr);
     Object.assign(this.prev, this.curr);
   }
@@ -217,6 +221,16 @@ export class VehicleSim {
     const up = rotate(q, 0, 1, 0), fwd = rotate(q, 0, 0, -1), right = rotate(q, 1, 0, 0);
     this.forwardSpeed = dot(lin, fwd);
     this.speed = Math.hypot(lin.x, lin.y, lin.z);
+    const dmg = this.damage;
+    if (this.lastLin) {
+      // pancadas: variação horizontal que os pneus sozinhos não explicam
+      const jx = lin.x - this.lastLin.x, jz = lin.z - this.lastLin.z, dv = Math.hypot(jx, jz);
+      if (dv > 1.2) {
+        dmg.crash(dv, -(jx * right.x + jz * right.z));
+        this.impact = Math.max(this.impact, dv);
+      }
+    }
+    this.lastLin = v3(lin.x, lin.y, lin.z);
     const vf = this.forwardSpeed, absV = Math.abs(vf);
     const pr = PRESSURES[this.pressure];
     body.resetForces(true);
@@ -263,7 +277,7 @@ export class VehicleSim {
     if (this.shift === 0) {
       const limit = this.gear < 0 ? 9 : s.topSpeed;
       const cut = (1 - smoothstep(limit * 0.97, limit * 1.01, absV)) * (rawRpm > eng.redline * 1.05 ? 0 : 1);
-      drive = (this.engineTorque(this.rpm) * this.throttle * cut * eng.efficiency * this.ratio(this.gear)) / r;
+      drive = (this.engineTorque(this.rpm) * this.throttle * cut * eng.efficiency * dmg.power * this.ratio(this.gear)) / r;
       if (this.throttle < 0.05) drive -= s.mass * 0.9 * clamp01((absV - 1) / 5) * (this.rpm / eng.redline);
     }
     if (this.reversing) drive = -drive;
@@ -272,7 +286,7 @@ export class VehicleSim {
     const vr = dot(lin, right);
     const beta = absV > 4 && vf > 0 ? clamp(Math.atan2(vr, absV), -0.6, 0.6) : 0;
     const maxSteer = s.steer.high + (s.steer.low - s.steer.high) * Math.exp(-absV / 11);
-    const wantSteer = clamp(input.steer * maxSteer + beta * s.steer.assist, -s.steer.low, s.steer.low);
+    const wantSteer = clamp(input.steer * maxSteer + beta * s.steer.assist, -s.steer.low, s.steer.low) * dmg.steerLimit + dmg.steerBias;
     const rate = s.steer.rate * dt * (0.45 + 0.55 * Math.exp(-absV / 18));
     this.steerAngle += clamp(wantSteer - this.steerAngle, -rate, rate);
 
@@ -280,8 +294,10 @@ export class VehicleSim {
     const ray = this.ray, lift = 0.5;
     ray.dir = v3(-up.x, -up.y, -up.z);
     let loadSum = 0, nominal = 0;
+    const k = this.k * dmg.spring, cBump = this.cBump * dmg.damper, cReb = this.cReb * dmg.damper;
     this.surface.fill(0);
-    for (const w of wheels) {
+    for (let wi = 0; wi < 4; wi++) {
+      const w = wheels[wi];
       const o = rotate(q, w.x, this.hard + lift, w.z);
       ray.origin = v3(pos.x + o.x, pos.y + o.y, pos.z + o.z);
       const hit = this.phys.world.castRayAndGetNormal(ray, lift + su.travel + r + 0.45, true, undefined, undefined, undefined, body);
@@ -304,15 +320,16 @@ export class VehicleSim {
         w.soft = this.platesLeft > 0 ? 0 : soft;
         w.dust = dust;
         const bump = rough * (this.bumps.get(cx / 1.7, cz / 1.7) + 0.6 * this.bumps.get(cx / 0.75, cz / 0.75));
-        const len = d - lift - r + w.sink - bump;
+        const len = d - lift - r + w.sink - bump + (dmg.isFlat(wi) ? 0.1 : 0);
         w.grounded = len < su.travel;
         w.len = clamp(len, -0.06, su.travel);
         if (w.grounded) {
           const comp = su.travel - w.len;
           const vel = clamp((was - w.len) / dt, -5, 7);
-          let n = this.k * comp + (vel > 0 ? this.cBump : this.cReb) * vel;
+          let n = k * comp + (vel > 0 ? cBump : cReb) * vel;
           const stop = comp - su.travel * 0.8;
-          if (stop > 0) n += this.k * 9 * stop + (vel > 0 ? this.cBump * 1.5 * vel : 0);
+          if (comp > su.travel * 0.97 && vel > 0) dmg.bottomOut(wi, vel, dt);
+          if (stop > 0) n += this.k * 9 * stop * (vel > 0 ? 1 : 0.2) + (vel > 0 ? this.cBump * 2 * vel : 0); // o batente absorve, não devolve
           w.load = clamp(n, 0, s.mass * 9.81 * 3.2);
         }
       } else w.len = su.travel;
@@ -332,7 +349,8 @@ export class VehicleSim {
 
     // --- pneus ---
     const corner = s.mass / 4;
-    for (const w of wheels) {
+    for (let wi = 0; wi < 4; wi++) {
+      const w = wheels[wi], flat = dmg.isFlat(wi);
       w.steer = w.front ? this.steerAngle : 0;
       if (!w.grounded || w.load <= 0) {
         // no ar: a roda acompanha o motor ou os travões
@@ -365,7 +383,8 @@ export class VehicleSim {
         peak += w.w[i] * SURFACES[i].peak;
       }
       const soft = w.soft;
-      grip *= lerp(pr.gripHard, pr.gripSoft, clamp01(soft * 1.5)) * s.gripMul;
+      grip *= lerp(pr.gripHard, pr.gripSoft, clamp01(soft * 1.5)) * s.gripMul * (flat ? 0.6 : 1);
+      if (flat) drag += 0.07;
       if (this.platesLeft > 0) grip = Math.max(grip, 0.95);
       const load = Math.min(w.load, weight * 0.9);
       const muN = grip * load;
@@ -433,14 +452,19 @@ export class VehicleSim {
     } else {
       if (this.airTime > 0.15) {
         const n = wheels.find((w) => w.grounded)!.normal;
-        this.impact = Math.max(this.impact, -dot(lin, n));
+        const hit = -dot(lin, n);
+        dmg.landing(hit);
+        this.impact = Math.max(this.impact, hit);
       }
       this.airTime = 0;
       // amortece piões sem prender a guinada normal
       const excess = Math.abs(beta) > 0.35 ? 1.5 : 0.35;
       const ty = -wy * Iy * excess;
-      body.addTorque(v3(up.x * ty, up.y * ty, up.z * ty), true);
+      const tp = -wp * Ix * (groundedN > 2 ? 1.6 : 2.6);
+      body.addTorque(v3(up.x * ty + right.x * tp, up.y * ty + right.y * tp, up.z * ty + right.z * tp), true);
     }
+
+    dmg.step(dt, wheels, weight / 4, this.pressure, this.rpm / eng.redline, this.throttle, this.speed);
 
     // --- estados ---
     const sinkAvg = wheels.reduce((a, w) => a + w.sink, 0) / 4;

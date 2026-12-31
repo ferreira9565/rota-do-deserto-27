@@ -26,34 +26,43 @@ export function trainingMarkers(t: Terrain): THREE.Group {
   a.frustumCulled = b.frustumCulled = false;
   g.add(a, b);
 
-  const p = tr.pointAt(0), arch = new THREE.Group();
-  const red = new THREE.MeshLambertMaterial({ color: '#d8401f' }), cream = new THREE.MeshLambertMaterial({ color: '#f3ead6' });
-  for (const k of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6, 0.9), red);
-    leg.position.set(k * 7.2, 2.6, 0);
-    leg.castShadow = true;
-    arch.add(leg);
-  }
+  g.add(arch(t, 0, 'ROTA DO DESERTO 27'));
+  return g;
+}
+
+export function labelTexture(text: string, bg: string, fg: string, w: number, h: number, size: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 1024;
-  c.height = 112;
+  c.width = w;
+  c.height = h;
   const x = c.getContext('2d')!;
-  x.fillStyle = '#f3ead6';
-  x.fillRect(0, 0, 1024, 112);
-  x.fillStyle = '#1b1712';
-  x.font = '900 72px "Arial Narrow", "Roboto Condensed", Arial, sans-serif';
+  x.fillStyle = bg;
+  x.fillRect(0, 0, w, h);
+  x.fillStyle = fg;
+  x.font = `900 ${size}px "Arial Narrow", "Roboto Condensed", Arial, sans-serif`;
   x.textAlign = 'center';
   x.textBaseline = 'middle';
-  x.fillText('ROTA DO DESERTO 27', 512, 60);
+  x.fillText(text, w / 2, h / 2 + size * 0.05);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const face = new THREE.MeshLambertMaterial({ map: tex });
+  return tex;
+}
+
+/** Pórtico sobre a pista. */
+export function arch(t: Terrain, s: number, text: string): THREE.Group {
+  const p = t.track.pointAt(s), a = new THREE.Group();
+  const red = new THREE.MeshLambertMaterial({ color: '#d8401f' }), cream = new THREE.MeshLambertMaterial({ color: '#f3ead6' });
+  for (const k of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 7.5, 0.9), red);
+    leg.position.set(k * 7.2, 2.2, 0);
+    leg.castShadow = true;
+    a.add(leg);
+  }
+  const face = new THREE.MeshLambertMaterial({ map: labelTexture(text, '#f3ead6', '#1b1712', 1024, 112, 72) });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(15.3, 1.6, 0.9), [cream, cream, red, red, face, face]);
   beam.position.y = 6.2;
   beam.castShadow = true;
-  arch.add(beam);
-  arch.position.set(p.x, t.height(p.x, p.z), p.z);
-  arch.rotation.y = Math.atan2(-p.dx, -p.dz);
-  g.add(arch);
-  return g;
+  a.add(beam);
+  a.position.set(p.x, t.height(p.x, p.z), p.z);
+  a.rotation.y = Math.atan2(-p.dx, -p.dz);
+  return a;
 }
