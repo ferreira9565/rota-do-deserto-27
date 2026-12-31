@@ -19,7 +19,10 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
   };
   const H = t.houses, base = H.map((h) => t.height(h.x, h.z));
   const wall = new THREE.MeshLambertMaterial({ color: '#ffffff' });
-  const adobe = (k: number) => new THREE.Color('#b97f55').lerp(new THREE.Color('#d6a77b'), k);
+  // casas caiadas no Algarve, taipa em Marrocos
+  const white = t.stage.gen!.regiao === 'algarve';
+  const [dark, light] = white ? ['#e6e0d2', '#f7f3e8'] : ['#b97f55', '#d6a77b'];
+  const adobe = (k: number) => new THREE.Color(dark).lerp(new THREE.Color(light), k);
   inst(new THREE.BoxGeometry(1, 1, 1), wall, H.length, (i) => {
     const h = H[i];
     m.compose(new THREE.Vector3(h.x, base[i] + h.h / 2 - 1, h.z), q.setFromAxisAngle(Y, h.rot), new THREE.Vector3(h.w, h.h + 2, h.d));
@@ -29,7 +32,7 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
   inst(new THREE.BoxGeometry(1, 1, 1), wall, H.length, (i) => {
     const h = H[i];
     m.compose(new THREE.Vector3(h.x, base[i] + h.h + 0.12, h.z), q.setFromAxisAngle(Y, h.rot), new THREE.Vector3(h.w + 0.3, 0.3, h.d + 0.3));
-    return adobe(h.tint).multiplyScalar(0.82);
+    return white ? new THREE.Color('#b5573a') : adobe(h.tint).multiplyScalar(0.82);
   });
   inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: '#3f5a5e' }), H.length, (i) => {
     const h = H[i], p = t.track, k = p.nearest(h.x, h.z, { dist: 0, s: 0, side: 0 });

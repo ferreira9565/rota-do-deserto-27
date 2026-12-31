@@ -281,7 +281,7 @@ export class VehicleSim {
     this.rpm += (Math.min(target, eng.redline * 1.03) - this.rpm) * Math.min(1, dt * 22);
     let drive = 0;
     if (this.shift === 0) {
-      const limit = this.gear < 0 ? 9 : s.topSpeed;
+      const limit = this.gear < 0 ? 9 : dmg.topSpeed(s.topSpeed);
       const cut = (1 - smoothstep(limit * 0.97, limit * 1.01, absV)) * (rawRpm > eng.redline * 1.05 ? 0 : 1);
       drive = (this.engineTorque(this.rpm) * this.throttle * cut * eng.efficiency * dmg.power * this.ratio(this.gear)) / r;
       if (this.throttle < 0.05) drive -= s.mass * 0.9 * clamp01((absV - 1) / 5) * (this.rpm / eng.redline);

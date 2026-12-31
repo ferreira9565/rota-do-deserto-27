@@ -6,6 +6,8 @@ export type Part = 'suspensao' | 'motor' | 'direcao';
 export const PART_NAME: Record<Part, string> = { suspensao: 'Suspensão', motor: 'Motor', direcao: 'Direção' };
 
 export const SPARES = 2;
+/** Velocidade máxima com uma peça partida (m/s): 50 km/h. */
+const LIMP = 50 / 3.6;
 export interface Repair { label: string; seconds: number; apply(): void }
 
 /** Desgaste na pedra por nível de pressão: baixa fura mais. */
@@ -57,6 +59,7 @@ export class Damage {
   private hurt(p: Part, amount: number) {
     if (!this.enabled || amount <= 0) return;
     const was = this.parts[p], now = (this.parts[p] = Math.min(1, was + (amount * this.severity) / this.tough));
+    if (was < 0.98 && now >= 0.98) return void this.events.push(`${PART_NAME[p]} ${p === 'motor' ? 'partido' : 'partida'}: máximo 50 km/h. Para e remenda com G`);
     for (const [lim, txt] of [[0.3, 'com folga'], [0.6, 'danificad'], [0.9, 'quase partid']] as const)
       if (was < lim && now >= lim) {
         const end = lim === 0.3 ? '' : p === 'motor' ? 'o' : 'a';
@@ -108,6 +111,16 @@ export class Damage {
     } else if (this.temp < 104) this.last = '';
   }
 
+  /** Peça completamente partida, se houver. */
+  get broken(): Part | null {
+    return (Object.keys(this.parts) as Part[]).find((p) => this.parts[p] >= 0.98) ?? null;
+  }
+
+  /** Com uma peça partida só se segue devagar. */
+  topSpeed(normal: number) {
+    return this.enabled && this.broken ? Math.min(normal, LIMP) : normal;
+  }
+
   // efeitos na condução
   get power() {
     return 1 - 0.55 * this.parts.motor ** 1.2;
@@ -133,7 +146,7 @@ export class Damage {
       return { label: 'Trocar roda', seconds: 10, apply: () => { this.tyres[i] = 1; this.spares--; } };
     const worst = (Object.keys(this.parts) as Part[]).sort((a, b) => this.parts[b] - this.parts[a])[0];
     if (this.parts[worst] > 0.5)
-      return { label: `Remendar ${PART_NAME[worst].toLowerCase()}`, seconds: 15, apply: () => { this.parts[worst] = 0.4; if (worst === 'motor') this.temp = Math.min(this.temp, 90); } };
+      return { label: `Remendar ${PART_NAME[worst].toLowerCase()}`, seconds: 20, apply: () => { this.parts[worst] = 0.4; if (worst === 'motor') this.temp = Math.min(this.temp, 90); } };
     return null;
   }
 

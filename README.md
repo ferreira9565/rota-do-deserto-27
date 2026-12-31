@@ -1,1 +1,72 @@
-# rota-do-deserto-27
+# Rota do Deserto 27
+
+Jogo 3D de rally-raid no browser: prólogo e doze etapas, do Algarve a Marraquexe. Navega-se com um roadbook, poupa-se a máquina e gere-se o tempo total. Quem vai sempre a fundo parte o carro ou perde-se.
+
+**Projeto de fãs não oficial.** Sem marcas, pilotos ou equipas reais.
+
+## Jogar
+
+Precisa de Node 20.19 ou mais recente e de um browser com WebGL 2.
+
+```bash
+npm install && npm run dev
+```
+
+Depois abre o endereço que aparece no terminal. Outros comandos:
+
+| Comando | O que faz |
+| --- | --- |
+| `npm run build` | Verifica os tipos e gera a versão final em `dist/` |
+| `npm run preview` | Serve a versão final |
+| `npm test` | Corre os testes, incluindo todas as especiais com piloto automático |
+
+## Modos
+
+- **Rali completo**: 13 especiais, ligações, dia de descanso, bivouac com assistência limitada e etapas maratona (8 e 9). Grava sozinho no browser depois de cada especial, reparação e jornada. Se saíres a meio de uma especial, ela recomeça do princípio.
+- **Etapa única**: qualquer especial, com qualquer veículo.
+- **Treino**: circuito com balizas, sem danos.
+
+Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três níveis (Fácil, Normal e Lenda).
+
+## Controlos
+
+| Ação | Teclado | Comando |
+| --- | --- | --- |
+| Conduzir | WASD ou setas | Manípulo esquerdo e gatilhos |
+| Travão de mão | Espaço | A |
+| Acertar o conta-quilómetros à nota | F | RB |
+| Conta-quilómetros −10 m / +10 m | Z / X | Cruzeta baixo / cima |
+| Pressão dos pneus (até 20 km/h) | Q / T | Cruzeta esquerda / direita |
+| Reparar, parado | G | LB |
+| Cavar, atascado | E | X |
+| Recuperar, com penalização | R | B |
+| Câmara | C | Y |
+| Voz do copiloto | V | |
+| Pausa | P ou Esc | Start |
+
+Em ecrãs táteis surgem botões próprios; tocar no roadbook acerta o conta-quilómetros.
+
+## Como se lê o roadbook
+
+Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se por baixo, sai-se pela seta), o rumo de saída (CAP) e o perigo, de `!` a `!!!`. Um círculo com W marca um waypoint obrigatório: falhá-lo custa 60 s. Nas etapas 2, 7 e 9 há pistas falsas, por isso confirma sempre o CAP depois do cruzamento.
+
+## Estrutura
+
+```
+src/
+  data/      etapas, veículos, pisos, dificuldades e adversários
+  world/     terreno por seed, dunas, vegetação, céu, água e aldeias
+  vehicle/   física do veículo (Rapier com raios), danos, modelos e piloto automático
+  nav/       notas, navegador, desenho do roadbook e copiloto
+  rally/     cronómetro, penalizações, classificações, bivouac e adversários em pista
+  save/      gravação em localStorage
+  game/      sessão: junta simulação, regras e desenho
+  ui/ audio/ fx/ core/
+tests/       física, etapas, veículos, rali e gravação
+```
+
+Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do dia, tempestades) e `src/data/vehicles.ts` (massa, motor, suspensão, areia). Se mudares a geração de uma etapa, corre `npm test`: o tempo de referência `ref` tem de ficar a menos de 6 % do que o piloto automático faz, porque é dele que saem os tempos dos adversários.
+
+`?auto` no endereço liga o piloto automático e `?s=2000` faz partir do metro 2000.
+
+Terreno, veículos e sons são gerados por código. Não há ficheiros de imagem, modelos ou áudio.

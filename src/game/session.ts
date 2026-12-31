@@ -165,6 +165,7 @@ export class Session {
       this.road.draw(this.run.state);
     } else this.lap = new LapTimer(track.length);
     $('hud').classList.toggle('etapa', !!this.stage);
+    $('hud').classList.toggle('mota', !!spec.bike);
     this.copilot = new Copilot((t) => hud.caption(t), o.voice, o.voiceVolume);
     this.auto = o.auto ? new Autopilot(track, this.sim, 0.92, (s) => this.stage?.safeSpeed(s) ?? Infinity) : null;
     this.dig = new DigGame(() => {
@@ -263,6 +264,11 @@ export class Session {
     this.hud.say(`De volta à pista: +${pen} s`);
   }
 
+  private get mustStop() {
+    const d = this.sim.damage;
+    return !!d.nextRepair() && (!!d.broken || (d.spares > 0 && d.tyres.some((t) => t <= 0)));
+  }
+
   /** Em demonstração, o piloto automático também cava, repara e recupera. */
   private assist(dt: number) {
     const { sim } = this;
@@ -272,7 +278,7 @@ export class Session {
     if (this.halted > 6) {
       this.halted = 0;
       this.recover();
-    } else if (sim.damage.nextRepair()?.label === 'Trocar roda' && sim.speed < 1) this.toggleRepair();
+    } else if (this.mustStop && sim.speed < 1) this.toggleRepair();
   }
 
   /** Queda da mota: perde-se tempo e a máquina sofre. */
@@ -380,7 +386,7 @@ export class Session {
     }
     this.fallen = Math.max(0, this.fallen - dt);
     const blocked = this.fallen > 0 || this.countdown > 0 || this.dig.active || !!this.repair;
-    const drive = blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? this.auto.drive() : this.input.read(dt);
+    const drive = blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? (this.mustStop ? { ...NO_INPUT, brake: this.sim.speed > 0.8 ? 1 : 0, handbrake: this.sim.speed <= 0.8 } : this.auto.drive()) : this.input.read(dt);
     this.dig.update(dt);
     if (this.auto) this.assist(dt);
     this.acc += dt;

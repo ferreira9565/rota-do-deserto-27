@@ -178,3 +178,11 @@ select:focus-visible, input:focus-visible { outline: 4px solid var(--perigo); ou
   .duas > .mapa { max-height: 46vh; }
   .escolha button { font-size: 16px; }
 }
+.interior.mota .piso, .interior.mota .pres { display: none; }
+@media (max-height: 460px) {
+  #menu { padding: 8px 12px; }
+  .folha { padding: 10px 18px; }
+  .folha:not(.larga-f) .sub { display: none; }
+  .folha h1 { font-size: 30px; margin-bottom: 4px; }
+  .bt, .bt.sec { min-height: 44px; margin-top: 6px; font-size: 18px; }
+}

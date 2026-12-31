@@ -49,13 +49,15 @@ describe('etapa 5', () => {
     expect(r.tempo).toBeLessThan(targetSeconds(S5) * 1.35);
     expect(Math.abs(r.odoErro)).toBeLessThan(250);
   }, 60000);
-  it('ir a fundo ignorando os perigos parte o carro', async () => {
-    const slow = await autoRun(t, 0.95, true);
-    const r = await autoRun(t, 1.45, false);
-    expect(Math.max(r.suspensao, r.direcao, r.motor)).toBeGreaterThan(0.6);
-    expect(r.suspensao).toBeGreaterThan(slow.suspensao + 0.3);
-    expect(r.total).toBeGreaterThan(slow.total);
-  }, 60000);
+  // as três especiais onde mais se podia ganhar a ignorar os perigos
+  for (const id of ['5', '8', '10'])
+    it(`na etapa ${id}, ir a fundo parte o carro e não compensa`, async () => {
+      const c = id === '5' ? t : new StageTerrain(STAGES.find((s) => s.id === id)!);
+      const slow = await autoRun(c, 0.95, true), r = await autoRun(c, 1.35, false);
+      expect(r.repairs).toBeGreaterThan(slow.repairs);
+      expect(Math.max(r.suspensao, r.direcao, r.motor)).toBeGreaterThan(slow.suspensao);
+      expect(r.total).toBeGreaterThan(slow.total);
+    }, 60000);
 });
 
 it('a tulipa entra por baixo e sai para o lado da viragem', () => {

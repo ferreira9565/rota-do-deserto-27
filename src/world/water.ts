@@ -22,8 +22,11 @@ export class Water {
     const m = this.material(new THREE.Color('#4d7f7c'), 0.8);
     for (const h of wet) {
       const p = t.track.pointAt(h.s);
-      const o = new THREE.Mesh(new THREE.PlaneGeometry(30, 24 + h.level * 4).rotateX(-Math.PI / 2), m);
-      o.position.set(p.x, t.height(p.x, p.z) + 0.16 + h.level * 0.07, p.z);
+      // nível pela cota mais baixa do leito, para a água não subir às margens
+      let low = Infinity;
+      for (let a = -7; a <= 7; a += 1.75) for (let b = -4; b <= 4; b += 2) low = Math.min(low, t.height(p.x + p.dx * a - p.dz * b, p.z + p.dz * a + p.dx * b));
+      const o = new THREE.Mesh(new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2).scale(17, 1, 12 + h.level * 2), m);
+      o.position.set(p.x, low + 0.2 + h.level * 0.06, p.z);
       o.rotation.y = Math.atan2(-p.dx, -p.dz);
       this.group.add(o);
     }
@@ -31,16 +34,18 @@ export class Water {
 
   private material(color: THREE.Color, opacity: number) {
     const m = new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity });
+    const soft = opacity < 1;
     m.onBeforeCompile = (s) => {
       s.uniforms.uT = this.uniforms.uT;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float uT;').replace(
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = length(uv - 0.5) * 2.0; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vR; uniform float uT;').replace(
         '#include <color_fragment>',
         `#include <color_fragment>
         float d = distance(vW, cameraPosition), k = 1.0 - smoothstep(60.0, 500.0, d);
         float w = sin(vW.x * 0.9 + uT * 1.3) * sin(vW.z * 0.7 - uT) + sin(vW.x * 0.23 - vW.z * 0.31 + uT * 0.8);
         diffuseColor.rgb *= 1.0 + w * 0.09 * k;
-        diffuseColor.rgb += smoothstep(1.25, 1.8, w) * 0.22 * k;`,
+        diffuseColor.rgb += smoothstep(1.25, 1.8, w) * ${soft ? '0.05' : '0.22'} * k;
+        ${soft ? 'diffuseColor.a *= 1.0 - smoothstep(0.62, 1.0, vR);' : ''}`,
       );
     };
     return m;

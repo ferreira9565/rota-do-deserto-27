@@ -41,10 +41,10 @@ export async function autoRun(t: StageTerrain, pace: number, careful: boolean, m
       recover++;
       halt = 0;
     }
-    const r = car.damage.tyres.some((v) => v <= 0) ? car.damage.nextRepair() : null;
+    const r = car.damage.broken || car.damage.tyres.some((v) => v <= 0) ? car.damage.nextRepair() : null;
     if (r) {
       r.apply();
-      run.time += r.seconds;
+      run.time += r.seconds + 5; // parar e voltar a arrancar
       repairs++;
     }
   }
