@@ -51,10 +51,10 @@ export class Transmission {
       return;
     }
     if (this.gear < 0 || this.shift > 0 || this.hold > 0) return;
-    const red = e.redline, base = Math.abs(v) + Math.max(0, slip) * 0.35;
+    const [up0, up1] = b.shiftAt ?? [0.72, 0.22], red = e.redline, base = Math.abs(v) + Math.max(0, slip) * 0.35;
     const rpm = (g: number) => (base / r) * this.ratio(g) * (60 / (2 * Math.PI));
-    if (this.gear < this.p.gearbox.gears.length - 1 && rpm(this.gear) > red * (0.72 + 0.22 * throttle)) this.change(this.gear + 1);
-    else if (this.gear > 0 && rpm(this.gear - 1) < red * (0.52 + 0.28 * throttle)) this.change(this.gear - 1);
+    if (this.gear < this.p.gearbox.gears.length - 1 && rpm(this.gear) > red * (up0 + up1 * throttle)) this.change(this.gear + 1);
+    else if (this.gear > 0 && rpm(this.gear - 1) < red * (up0 - 0.2 + (up1 + 0.06) * throttle)) this.change(this.gear - 1);
   }
 
   tick(dt: number) {

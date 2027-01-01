@@ -45,7 +45,7 @@ export interface CarPhys {
   };
   /** `cvt`: variador contínuo entre a relação mais curta e a mais longa, no lugar das velocidades. */
   /* `bite`: rotação a que a embraiagem começa e acaba de agarrar, em ralentis. */
-  gearbox: { bite?: [number, number]; cvt?: [number, number]; gears: number[]; reverse: number; final: number; efficiency: number; shiftTime: number; clutch: number };
+  gearbox: { bite?: [number, number]; cvt?: [number, number]; gears: number[]; reverse: number; final: number; efficiency: number; shiftTime: number; clutch: number; /** Passagem da caixa automática, em fração do limite: a passear, e o que o gás a fundo acrescenta. Um gasóleo passa cedo. */ shiftAt?: [number, number] };
   /** Autoblocantes: pré-carga (Nm), parte do binário que bloqueia, e binário dianteiro do central. */
   diff: { front: [number, number]; rear: [number, number]; centre: [number, number]; frontShare: number };
   brakes: { torque: number; frontShare: number; hand: number };

@@ -26,6 +26,19 @@ export interface EngineVoice {
   intake: [number, number];
   /** Irregularidade entre explosões. */
   rough: number;
+  /**
+   * Quanto se ouve a ponta do escape a ladrar (agudos) face ao ronco que sai do silenciador: 1 = escape de competição.
+   * Com pouco grave e muito disto, qualquer motor parece uma motosserra.
+   */
+  jet: number;
+  /** Corpo do som: duas ressonâncias largas, mais graves quanto maior o carro. */
+  chest: [number, number, number][];
+  /** Diferença entre cilindros, 0 a 1: enche o espaço entre as notas e dá o resfolegar de um motor de trabalho. */
+  uneven: number;
+  /** Ruído da combustão e do gás no escape, face ao som limpo das explosões. */
+  grit: number;
+  /** Tom do bloco: 1 = liga leve, menos = ferro, com a batida mais grave e surda. */
+  iron: number;
 }
 
 const TAU = Math.PI * 2;
@@ -110,8 +123,8 @@ export function renderEngine(v: EngineVoice, rpm: number, load: number, rate: nu
   for (let c = 0; c < cycles; c++)
     v.fire.forEach(([at, bank], k) => {
       // cada cilindro tem o seu feitio e cada explosão sai um pouco diferente
-      const own = 1 + v.rough * 0.9 * Math.sin(k * 2.4 + 0.7), amp = own * (1 + (rnd() - 0.5) * 2 * wander) * (0.2 + 0.8 * load);
-      const t0 = (c + at / 720) * cycle + (rnd() - 0.5) * 2 * deg * (1 + 5 * wander), long = fall * 7;
+      const own = 1 + (v.rough * 0.9 + v.uneven) * Math.sin(k * 2.4 + 0.7), amp = own * (1 + (rnd() - 0.5) * 2 * wander) * (0.2 + 0.8 * load);
+      const t0 = (c + (at + v.uneven * 16 * Math.sin(k * 4.1 + 1)) / 720) * cycle + (rnd() - 0.5) * 2 * deg * (1 + 5 * wander), long = fall * 7;
       const add = (buf: Float32Array, from: number, len: number, f: (t: number) => number) => {
         const a = Math.floor(from * rate), m = Math.ceil(len * rate);
         for (let i = 0; i < m; i++) buf[(((a + i) % n) + n) % n] += f((a + i) / rate - from);
@@ -129,9 +142,9 @@ export function renderEngine(v: EngineVoice, rpm: number, load: number, rate: nu
     });
   const pipes = v.pipes.map((m) => new Pipe(m, 0.52, 0.5, rate)), tail = new Pipe(v.tail, 0.62 + 0.1 * v.open, 0.22 + 0.25 * v.open, rate);
   const body = v.body.map(([f, bw, w]) => new Mode(f, bw, w, rate)), box = [new Mode(v.intake[1], v.intake[1] * 0.35, 1, rate), new Mode(v.intake[1] * 2.3, v.intake[1] * 0.9, 0.5, rate)];
-  const chest = [new Mode(330, 190, 1.5, rate), new Mode(640, 380, 1.5, rate)];
-  const block = [new Mode(780, 260, 0.9, rate), new Mode(1650, 420, 1, rate), new Mode(2900, 700, 0.8, rate), new Mode(4300, 1100, 0.45, rate)];
-  const out = new Float32Array(n), cut = 1 - Math.exp((-TAU * (900 + 3000 * v.open * (0.3 + 0.7 * load) + rpm * 0.2)) / rate), slow = 1 - Math.exp((-TAU * 26) / rate);
+  const chest = v.chest.map(([f, bw, w]) => new Mode(f, bw, w, rate));
+  const block = ([[780, 260, 0.9], [1650, 420, 1], [2900, 700, 0.8], [4300, 1100, 0.45]] as const).map(([f, bw, w], i) => new Mode(f * v.iron, bw * v.iron, w * v.iron ** (i * 1.2), rate));
+  const out = new Float32Array(n), cut = 1 - Math.exp((-TAU * (900 * (0.55 + 0.45 * v.jet) + 3000 * v.open * v.jet * (0.3 + 0.7 * load) + rpm * 0.2 * v.jet)) / rate), slow = 1 - Math.exp((-TAU * 26) / rate);
   let lp = 0, lp2 = 0, dc = 0, hiss = 0, last = 0, out1 = 0;
   /** A ponta do escape irradia a variação do caudal, e não o caudal: ganho 1 a 260 Hz e mais 6 dB por oitava acima. */
   const radiate = rate / (TAU * 260);
@@ -141,7 +154,7 @@ export function renderEngine(v: EngineVoice, rpm: number, load: number, rate: nu
       let x = 0;
       for (let b = 0; b < banks; b++) x += pipes[b].step(ex[b][i]);
       hiss += (noise[i] - hiss) * 0.45;
-      x += flow[i] * hiss * (0.1 + 0.12 * load) * (0.5 + rpm / 12000);
+      x += flow[i] * hiss * v.grit * (0.1 + 0.12 * load) * (0.5 + rpm / 12000);
       // as ondas fortes empinam-se no tubo: é daí que vem o ladrar a fundo
       const steep = x + (x - last) * (1.5 + 5 * load * v.open);
       last = x;
@@ -149,9 +162,11 @@ export function renderEngine(v: EngineVoice, rpm: number, load: number, rate: nu
       const jet = Math.tanh((y - out1) * radiate * 0.8) * 1.25;
       out1 = y;
       let m = 0;
-      for (const q of body) m += q.step(y * 0.35 + jet * 0.65);
-      // o corpo do som está entre 250 e 900 Hz: é aí que o ouvido sente o tamanho do motor
-      y = jet * (0.3 + 0.4 * v.open) + y * 0.1 + m + chest[0].step(jet) + chest[1].step(jet);
+      for (const q of body) m += q.step(y * (1 - 0.65 * v.jet) + jet * 0.65 * v.jet);
+      // o corpo do som está entre 150 e 900 Hz: é aí que o ouvido sente o tamanho do motor, mesmo em colunas pequenas
+      const out2 = y * (1 - v.jet) + jet * v.jet;
+      y = jet * (0.3 + 0.4 * v.open) * v.jet + y * 0.1 + m;
+      for (const q of chest) y += q.step(out2);
       lp += (y - lp) * cut;
       lp2 += (lp - lp2) * cut;
       // aspiração, com o ar a raspar na caixa
@@ -183,14 +198,14 @@ const even = (n: number, bank: (k: number) => number = () => 0): [number, number
 /** Uma voz por classe. Valores escolhidos pelo tipo de motor de cada uma; não imitam nenhum modelo real. */
 export const VOICES = {
   // V6 biturbo, dois bancos de comprimentos diferentes: é o desencontro que lhe dá o rosnar
-  ultimate: { fire: even(6, (k) => k % 2), litres: 0.58, pipes: [0.72, 1.06], tail: 1.7, body: [[88, 60, 0.9], [190, 90, 0.9], [360, 150, 0.85], [710, 300, 0.7], [1500, 700, 0.5]], open: 0.8, knock: 0.05, clatter: 0.35, intake: [0.8, 265], rough: 0.09 },
+  ultimate: { fire: even(6, (k) => k % 2), litres: 0.58, pipes: [0.72, 1.06], tail: 1.7, body: [[88, 60, 0.9], [190, 90, 0.9], [360, 150, 0.85], [710, 300, 0.7], [1500, 700, 0.5]], open: 0.8, knock: 0.05, clatter: 0.35, intake: [0.8, 245], rough: 0.1, uneven: 0.12, grit: 1.8, jet: 0.72, chest: [[250, 150, 1.6], [520, 320, 1.3]], iron: 0.9 },
   // quatro cilindros turbodiesel
-  stock: { fire: even(4), litres: 0.7, pipes: [0.95], tail: 2.9, body: [[72, 50, 0.95], [150, 80, 1], [290, 130, 0.9], [560, 260, 0.6], [1150, 600, 0.35]], open: 0.3, knock: 1.5, clatter: 0.8, intake: [0.55, 210], rough: 0.11 },
+  stock: { fire: even(4, (k) => k >> 1), litres: 0.7, pipes: [0.7, 1.3], tail: 2.9, body: [[75, 80, 0.7], [150, 140, 0.7], [290, 220, 0.9], [540, 340, 0.8], [1050, 700, 0.4]], open: 0.25, knock: 3.6, clatter: 0.7, intake: [0.5, 170], rough: 0.17, uneven: 0.38, grit: 5, jet: 0.42, chest: [[210, 260, 1], [430, 380, 1.3]], iron: 0.62 },
   // três cilindros turbo
-  challenger: { fire: even(3), litres: 0.34, pipes: [0.62], tail: 1.2, body: [[112, 70, 0.85], [240, 110, 0.95], [470, 200, 0.9], [930, 400, 0.75], [1900, 800, 0.5]], open: 0.85, knock: 0.05, clatter: 0.5, intake: [0.95, 330], rough: 0.1 },
-  ssv: { fire: even(3), litres: 0.33, pipes: [0.5], tail: 0.95, body: [[128, 80, 0.8], [280, 130, 0.95], [560, 240, 0.9], [1100, 480, 0.7], [2200, 900, 0.45]], open: 0.7, knock: 0.05, clatter: 0.75, intake: [1.1, 380], rough: 0.13 },
+  challenger: { fire: even(3), litres: 0.34, pipes: [0.62], tail: 1.2, body: [[112, 70, 0.85], [240, 110, 0.95], [470, 200, 0.9], [930, 400, 0.75], [1900, 800, 0.5]], open: 0.85, knock: 0.05, clatter: 0.5, intake: [0.95, 330], rough: 0.1, uneven: 0.08, grit: 1.4, jet: 0.85, chest: [[300, 180, 1.5], [620, 370, 1.4]], iron: 1 },
+  ssv: { fire: even(3), litres: 0.33, pipes: [0.5], tail: 0.95, body: [[128, 80, 0.8], [280, 130, 0.95], [560, 240, 0.9], [1100, 480, 0.7], [2200, 900, 0.45]], open: 0.7, knock: 0.05, clatter: 0.75, intake: [1.1, 380], rough: 0.13, uneven: 0.08, grit: 1.4, jet: 0.9, chest: [[320, 190, 1.5], [640, 380, 1.5]], iron: 1 },
   // seis cilindros em linha, 13 litros; a ordem 1-5-3-6-2-4 alterna os dois coletores
-  camiao: { fire: even(6, (k) => k % 2), litres: 2.15, pipes: [1.1, 1.35], tail: 3.1, body: [[50, 36, 1], [108, 60, 1.05], [210, 100, 0.95], [420, 200, 0.7], [880, 460, 0.4]], open: 0.35, knock: 1.7, clatter: 0.7, intake: [0.7, 150], rough: 0.08 },
+  camiao: { fire: even(6, (k) => k % 2), litres: 2.15, pipes: [1.1, 1.35], tail: 3.1, body: [[55, 60, 0.8], [115, 110, 0.8], [220, 170, 0.9], [430, 280, 0.85], [880, 560, 0.45]], open: 0.38, knock: 4, clatter: 0.9, intake: [0.6, 130], rough: 0.14, uneven: 0.26, grit: 6, jet: 0.47, chest: [[170, 210, 1], [350, 320, 1.4]], iron: 0.6 },
   // monocilindro: uma pancada a cada duas voltas
-  mota: { fire: even(1), litres: 0.45, pipes: [0.78], tail: 0.9, body: [[98, 70, 1], [230, 110, 1.05], [450, 200, 0.95], [980, 420, 0.75], [2000, 900, 0.5]], open: 0.95, knock: 0.08, clatter: 0.7, intake: [0.9, 300], rough: 0.07 },
+  mota: { fire: even(1), litres: 0.45, pipes: [0.78], tail: 0.9, body: [[98, 70, 1], [230, 110, 1.05], [450, 200, 0.95], [980, 420, 0.75], [2000, 900, 0.5]], open: 0.95, knock: 0.08, clatter: 0.7, intake: [0.9, 300], rough: 0.07, uneven: 0, grit: 1, jet: 1, chest: [[330, 190, 1.5], [640, 380, 1.5]], iron: 1 },
 } satisfies Record<string, EngineVoice>;

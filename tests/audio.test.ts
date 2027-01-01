@@ -48,6 +48,10 @@ describe.each(VEHICLES)('motor: $nome', (v) => {
     expect(share(mid.data, 40, 1000)).toBeGreaterThan(0.7);
     expect(share(mid.data, 1000, R / 2)).toBeGreaterThan(0.005);
   });
+  // um gasóleo com silenciador ronca; com a energia entre 500 e 2000 Hz parece uma motosserra
+  it.runIf(v.id === 'stock' || v.id === 'camiao')('é grave, como um gasóleo', () => {
+    for (const rpm of [at[2], at[3], at[5]]) expect(share(renderEngine(VOICES[v.id], rpm, 1, R).data, 40, 500)).toBeGreaterThan(0.75);
+  });
 });
 
 it('pisos, pancadas e espaços saem com nível certo', () => {

@@ -46,7 +46,7 @@ export const ULTIMATE: VehicleSpec = {
     // rodas completas de 910 a 940 mm; massa não suspensa e rigidez são estimativas
     tyre: { hubMass: 58, inertia: 7, stiffness: 300000, damping: 3500, relaxX: 0.35, relaxY: 0.55, loadSens: 0.12, grip: 1 },
     // curso máximo do regulamento: 350 mm
-    suspension: { travel: 0.35, hz: 1.35, bump: 0.5, rebound: 0.9, progressive: 0.6, bypass: 1, antiRollF: 14000, antiRollR: 9000 },
+    suspension: { travel: 0.35, hz: 1.18, bump: 0.38, rebound: 0.66, progressive: 0.6, bypass: 1.6, antiRollF: 14000, antiRollR: 9000 },
     // cerca de 360 cv (valor do pedido; não confirmado em fonte)
     engine: { torque: [[800, 300], [1800, 450], [3000, 555], [4200, 562], [5000, 508], [5600, 452], [6200, 385], [6800, 200]], idle: 950, redline: 6300, inertia: 0.22, drag: [32, 0.13] },
     gearbox: { gears: [3.39, 2.43, 1.86, 1.52, 1.28, 1.08], reverse: 3.4, final: 5.6, efficiency: 0.88, shiftTime: 0.07, clutch: 1000 },
@@ -70,7 +70,7 @@ export const VEHICLES: VehicleSpec[] = [
       mass: { dry: 147, crew: 90, spares: 3, fuel: 26 },
       inertia: [44, 30, 20], com: [0.36, 0.0], tank: [0.45, -0.05],
       tyre: { hubMass: 13, inertia: 0.75, stiffness: 120000, damping: 900, relaxX: 0.16, relaxY: 0.18, loadSens: 0.06, grip: 1 },
-      suspension: { travel: 0.29, hz: 1.6, bump: 0.5, rebound: 0.85, progressive: 0.8, bypass: 1, antiRollF: 0, antiRollR: 0 },
+      suspension: { travel: 0.29, hz: 1.45, bump: 0.42, rebound: 0.7, progressive: 0.8, bypass: 1.4, antiRollF: 0, antiRollR: 0 },
       // 450 cc: cerca de 60 cv na cambota (estimativa)
       engine: { torque: [[1500, 24], [3000, 34], [5000, 43], [7000, 48], [8500, 47], [9500, 42], [10200, 26]], idle: 1700, redline: 9600, inertia: 0.011, drag: [2.2, 0.0045] },
       gearbox: { gears: [2.55, 1.9, 1.5, 1.24, 1.05, 0.91], reverse: 2.9, final: 8.1, efficiency: 0.9, shiftTime: 0.06, clutch: 130 },
@@ -94,10 +94,10 @@ export const VEHICLES: VehicleSpec[] = [
       inertia: [4600, 4900, 1350], com: [0.33, 0.0], tank: [0.02, 0.9],
       tyre: { hubMass: 62, inertia: 4.6, stiffness: 290000, damping: 3600, relaxX: 0.32, relaxY: 0.5, loadSens: 0.14, grip: 1 },
       // curso e molas: estimativa para um carro de série preparado
-      suspension: { travel: 0.25, hz: 1.5, bump: 0.55, rebound: 0.95, progressive: 0.6, bypass: 1, antiRollF: 26000, antiRollR: 15000 },
+      suspension: { travel: 0.25, hz: 1.32, bump: 0.6, rebound: 0.8, progressive: 0.6, bypass: 3.2, antiRollF: 26000, antiRollR: 15000 },
       // turbodiesel com cerca de 300 cv (estimativa)
       engine: { torque: [[700, 300], [1300, 560], [1800, 660], [2900, 660], [3600, 590], [4100, 500], [4500, 330], [4800, 120]], idle: 800, redline: 4400, inertia: 0.34, drag: [48, 0.2] },
-      gearbox: { gears: [4.1, 2.55, 1.75, 1.28, 1.0, 0.8], reverse: 3.9, final: 4.35, efficiency: 0.86, shiftTime: 0.2, clutch: 1150 },
+      gearbox: { gears: [4.1, 2.55, 1.75, 1.28, 1.0, 0.8], reverse: 3.9, final: 4.35, efficiency: 0.86, shiftTime: 0.2, clutch: 1150, shiftAt: [0.46, 0.3] },
       diff: { front: [20, 0.08], rear: [90, 0.35], centre: [140, 0.4], frontShare: 0.45 },
       brakes: { torque: 12400, frontShare: 0.62, hand: 3200 },
       steer: { lock: 0.6, rate: 2.1 },
@@ -115,7 +115,7 @@ export const VEHICLES: VehicleSpec[] = [
       mass: { dry: 920, crew: 160, spares: 28, fuel: 80 },
       inertia: [1400, 1500, 560], com: [0.22, 0.1], tank: [0.05, 0.5],
       tyre: { hubMass: 32, inertia: 2.9, stiffness: 170000, damping: 2000, relaxX: 0.3, relaxY: 0.45, loadSens: 0.1, grip: 1 },
-      suspension: { travel: 0.44, hz: 1.25, bump: 0.48, rebound: 0.9, progressive: 0.6, bypass: 1, antiRollF: 5200, antiRollR: 3000 },
+      suspension: { travel: 0.44, hz: 1.1, bump: 0.38, rebound: 0.66, progressive: 0.6, bypass: 1.6, antiRollF: 5200, antiRollR: 3000 },
       // cerca de 215 cv (estimativa: pequeno motor turbo com restritor)
       engine: { torque: [[1200, 105], [2600, 175], [4000, 225], [6000, 236], [7000, 214], [7800, 180], [8400, 90]], idle: 1250, redline: 7900, inertia: 0.06, drag: [13, 0.03] },
       gearbox: { gears: [3.1, 2.3, 1.78, 1.42, 1.17, 0.98], reverse: 3.1, final: 7.4, efficiency: 0.88, shiftTime: 0.06, clutch: 430 },
@@ -136,7 +136,7 @@ export const VEHICLES: VehicleSpec[] = [
       mass: { dry: 1000, crew: 160, spares: 25, fuel: 65 },
       inertia: [1150, 1280, 560], com: [0.3, 0.1], tank: [0.1, 0.35],
       tyre: { hubMass: 28, inertia: 2.3, stiffness: 150000, damping: 1800, relaxX: 0.28, relaxY: 0.42, loadSens: 0.11, grip: 1 },
-      suspension: { travel: 0.45, hz: 1.25, bump: 0.48, rebound: 0.9, progressive: 0.6, bypass: 1, antiRollF: 4200, antiRollR: 3600 },
+      suspension: { travel: 0.45, hz: 1.1, bump: 0.38, rebound: 0.66, progressive: 0.6, bypass: 1.6, antiRollF: 4200, antiRollR: 3600 },
       // cerca de 185 cv (estimativa: motor de série com restritor de 27 mm) e variador por correia
       engine: { torque: [[1400, 80], [3000, 140], [4500, 182], [6200, 190], [7300, 176], [8000, 150], [8500, 70]], idle: 1400, redline: 8100, inertia: 0.05, drag: [10, 0.02] },
       gearbox: { bite: [1.5, 2.7], cvt: [3.3, 0.78], gears: [1], reverse: 3, final: 8.4, efficiency: 0.8, shiftTime: 0.05, clutch: 380 },
@@ -159,10 +159,10 @@ export const VEHICLES: VehicleSpec[] = [
       // eixos rígidos: cada roda leva metade do eixo
       tyre: { hubMass: 520, inertia: 46, stiffness: 1150000, damping: 17000, relaxX: 0.5, relaxY: 0.8, loadSens: 0.12, grip: 1 },
       // curso máximo do regulamento: 300 mm
-      suspension: { travel: 0.3, hz: 1.45, bump: 0.52, rebound: 0.9, progressive: 0.8, bypass: 1, antiRollF: 210000, antiRollR: 170000 },
+      suspension: { travel: 0.3, hz: 1.35, bump: 0.42, rebound: 0.7, progressive: 0.8, bypass: 1.5, antiRollF: 210000, antiRollR: 170000 },
       // cerca de 1000 cv (valor do pedido, estimativa)
       engine: { torque: [[600, 1900], [900, 3300], [1200, 4300], [1700, 4300], [2000, 3550], [2250, 3000], [2450, 1900], [2600, 600]], idle: 650, redline: 2350, inertia: 3.6, drag: [260, 1.1] },
-      gearbox: { gears: [5.4, 3.85, 2.85, 2.15, 1.65, 1.28, 1.0, 0.8], reverse: 5.4, final: 4.7, efficiency: 0.88, shiftTime: 0.16, clutch: 7500 },
+      gearbox: { gears: [5.4, 3.85, 2.85, 2.15, 1.65, 1.28, 1.0, 0.8], reverse: 5.4, final: 4.7, efficiency: 0.88, shiftTime: 0.16, clutch: 7500, shiftAt: [0.6, 0.28] },
       diff: { front: [300, 0.25], rear: [600, 0.4], centre: [900, 0.5], frontShare: 0.45 },
       brakes: { torque: 76000, frontShare: 0.58, hand: 24000 },
       steer: { lock: 0.58, rate: 1.5 },

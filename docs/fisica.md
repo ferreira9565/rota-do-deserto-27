@@ -40,7 +40,7 @@ Medidos por `tests/fleet.test.ts`, em gravilha, com ajudas e pressão média. En
 | | Mota | Stock | Challenger | SSV | Camião |
 | --- | --- | --- | --- | --- | --- |
 | Massa em marcha (kg) | 265 | 2680 | 1187 | 1249 | 9757 |
-| 0–100 km/h (s) | 9,6 (9,2) | 9,2 (8,9) | 6,4 (7,0) | 7,8 (7,5) | 9,9 (9,7) |
+| 0–100 km/h (s) | 9,6 (9,2) | 10,0 (8,9) | 6,4 (7,0) | 7,8 (7,5) | 9,8 (9,7) |
 | 100–0 km/h (m) | 64 (63) | 74 (62) | 68 (58) | 70 (58) | 82 (61) |
 | Círculo de 50 m (km/h) | 45 (69) | 60 (67) | 59 (70) | 60 (69) | 57 (67) |
 | Velocidade em gravilha (km/h) | 153 (151) | 156 (149) | 134 (139) | 124 (129) | 134 (139) |
@@ -67,10 +67,33 @@ A vibração depende do piso: fina em gravilha, grossa em pedra, surda em areia,
 ## Dados do Ultimate
 
 - **Massa:** 2010 kg do regulamento de 2026 + 160 de tripulação + 90 de duas rodas suplentes + 140 de combustível = 2400 kg. Só os 2010 têm fonte; as restantes parcelas são estimativas que somam o valor do pedido.
-- **Curso:** 350 mm, com fonte. **Molas:** 1,5 Hz. **Amortecimento:** 0,32 a comprimir e 0,46 a estender, média de 0,39.
+- **Curso:** 350 mm, com fonte. **Molas:** 1,18 Hz. **Amortecimento:** 0,38 a comprimir e 0,66 a estender junto à altura de marcha, e muito mais firme no fundo do curso.
 - **Motor:** cerca de 360 cv, valor do pedido não confirmado em fonte.
 - **Por estimativa:** aderência de cada piso, massa das rodas, rigidez dos pneus, inércia e relações de caixa. Foram escolhidas para cumprir os alvos acima, não medidas num carro.
 - **Combustível:** gasta cerca de um depósito por especial, porque uma especial do jogo representa centenas de quilómetros.
+
+## Saltos
+
+Duas queixas seguidas de que os carros saltavam demasiado. A primeira correção tratou das aterragens (largar o carro de 1 e de 2 m) e passou nos ensaios, mas não chegou: o que atirava o carro ao ar era o chão. As lombas tinham 14 a 23 m de raio no cimo, as valas saíam em rampa e as cristas de duna tinham 40 a 80 m de raio, com a aresta viva por baixo da passagem.
+
+Média de nove especiais, com o piloto automático a fundo e sem abrandar para os perigos (`node ferramentas/saltos.cjs`):
+
+| | Ultimate antes | Ultimate agora | Stock antes | Stock agora |
+| --- | --- | --- | --- | --- |
+| Tempo com as quatro rodas no ar | 4,1 % | 1,0 % | 3,8 % | 0,9 % |
+| Tempo com alguma roda no ar | 13 % | 6 % | 12 % | 6 % |
+| Saltos por km (mais de 0,12 s) | 2,5 | 1,1 | 3,0 | 0,9 |
+| Salto mais longo | 2,5 s | 1,1 s | 6,1 s | 1,1 s |
+| Aceleração vertical do chassis (rms) | 0,53 g | 0,30 g | 0,50 g | 0,28 g |
+
+- **Pista:** nenhuma crista da linha tem menos de 150 m de raio, nem 120 m nas dunas. O traçado não mudou, só o perfil em altura.
+- **Dunas:** a passagem batida é mais larga (9 m para cada lado, a desaparecer aos 44 m), porque no erg não há pista marcada e ninguém anda exatamente na linha.
+- **Perigos:** lombas e valas com rampas compridas. Nas valas de nível 2 e 3, um rego estreito bate na suspensão sem fazer o carro voar.
+- **Fora de pista:** os penedos ficam a mais de 11 m da berma e a ondulação curta é menor.
+- **Suspensão:** molas mais macias e amortecimento menor junto à altura de marcha. Sozinha, mudava pouco.
+- **Danos:** as pancadas no fim do curso pesam o triplo, para que ignorar o roadbook continue a sair caro.
+
+A 14 m da pista, a fundo sobre a hamada, ainda há cerca de dois saltos por quilómetro. `tests/jumps.test.ts` guarda estes limites em seis etapas, com o Ultimate e o Stock.
 
 ## Pista de testes e telemetria
 

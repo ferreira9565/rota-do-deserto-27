@@ -17,7 +17,7 @@ export interface Surface {
 
 export const SURFACES = [
   { nome: 'Gravilha', grip: 0.78, drag: 0.022, soft: 0, peak: 11, rough: 0.016, dust: 0.8 },
-  { nome: 'Pedra', grip: 0.92, drag: 0.034, soft: 0, peak: 8, rough: 0.055, dust: 0.25 },
+  { nome: 'Pedra', grip: 0.92, drag: 0.034, soft: 0, peak: 8, rough: 0.038, dust: 0.25 },
   { nome: 'Areia dura', grip: 0.74, drag: 0.034, soft: 0.12, peak: 12, rough: 0.01, dust: 0.9 },
   { nome: 'Areia mole', grip: 0.62, drag: 0.075, soft: 1, peak: 16, rough: 0.012, dust: 1 },
   { nome: 'Duna', grip: 0.62, drag: 0.055, soft: 0.7, peak: 15, rough: 0.004, dust: 0.9 },

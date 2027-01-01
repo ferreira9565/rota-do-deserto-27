@@ -24,3 +24,25 @@ Doze segundos da Etapa 1 com o Ultimate, na câmara de perseguição, gravados c
 | Amostras cortadas | 0 | 0 |
 
 Só foi medido: ninguém o ouviu ainda num par de colunas.
+
+## O jipe parecia uma motosserra
+
+Foi a queixa de quem jogou, e os números confirmaram-na: o Stock tinha um pente de harmónicos limpos até aos 2 kHz e quase nenhum grave audível. Além disso, a caixa deixava o gasóleo andar um quarto do tempo encostado ao limitador.
+
+Catorze segundos da Etapa 3 com o Stock, com a ponderação A (como ouve o ouvido):
+
+| | Antes | Agora |
+| --- | --- | --- |
+| Energia de 60 a 500 Hz (o ronco) | 14 % | 63 % |
+| Energia de 500 a 2000 Hz (a serra) | 75 % | 29 % |
+| Centro do espectro | 1194 Hz | 770 Hz |
+| Tempo acima das 3600 rpm, em seis etapas (limite: 4400) | 24 a 40 % | até 2 % |
+
+O que mudou em `engineSynth.ts` e `sound.ts`:
+
+- **Silenciador a sério** (`jet`): cada voz diz quanto se ouve a ponta do escape a ladrar. Era igual para todos os motores.
+- **Cilindros desiguais** (`uneven`) e dois ramos de escape diferentes: enchem o espaço entre as notas, que é o resfolegar de um motor de trabalho.
+- **Ruído de combustão** (`grit`) e bloco de ferro (`iron`): a batida do gasóleo fica mais surda.
+- **Passagens de caixa** (`shiftAt` em `vehicles.ts`): o Stock e o Camião passam mais cedo.
+
+Um teste em `audio.test.ts` falha se o Stock ou o Camião voltarem a perder o grave. Continua por ouvir numas colunas.

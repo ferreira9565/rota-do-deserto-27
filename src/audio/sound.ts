@@ -5,14 +5,14 @@ import type { Sim } from '../physics/sim';
 import { makeCommon, makeEngine, RATE, type CommonBank, type EngineBank } from './bank';
 import type { GroundId, HitId } from './groundSynth';
 
-/** Peso de cada camada por classe: turbo, engrenagens, estouros no escape, cabina fechada (0 = ao ar livre) e ordem do grave (vezes a rotação). */
-const MIX: Record<VehicleId, { turbo: number; gears: number; teeth: number; pops: number; closed: number; sub: number }> = {
-  ultimate: { turbo: 0.5, gears: 1, teeth: 13, pops: 1, closed: 1, sub: 1.5 },
-  stock: { turbo: 0.55, gears: 0.3, teeth: 9, pops: 0, closed: 1, sub: 1 },
-  challenger: { turbo: 0.6, gears: 1, teeth: 11, pops: 0.9, closed: 0.85, sub: 0.75 },
-  ssv: { turbo: 0.45, gears: 0.75, teeth: 8, pops: 0.45, closed: 0.25, sub: 0.75 },
-  camiao: { turbo: 1, gears: 0.5, teeth: 7, pops: 0, closed: 1, sub: 3 },
-  mota: { turbo: 0, gears: 0.35, teeth: 13, pops: 0.7, closed: 0, sub: 0.5 },
+/** Peso de cada camada por classe: turbo, engrenagens, estouros no escape, cabina fechada (0 = ao ar livre), ordem do grave (vezes a rotação), ladrar do escape a 1,9 kHz (dB) e frequência do corpo (Hz). */
+const MIX: Record<VehicleId, { turbo: number; gears: number; teeth: number; pops: number; closed: number; sub: number; bark: number; low: number }> = {
+  ultimate: { turbo: 0.5, gears: 1, teeth: 13, pops: 1, closed: 1, sub: 1.5, bark: 5, low: 300 },
+  stock: { turbo: 0.55, gears: 0.3, teeth: 9, pops: 0, closed: 1, sub: 1, bark: -3, low: 210 },
+  challenger: { turbo: 0.6, gears: 1, teeth: 11, pops: 0.9, closed: 0.85, sub: 0.75, bark: 7, low: 400 },
+  ssv: { turbo: 0.45, gears: 0.75, teeth: 8, pops: 0.45, closed: 0.25, sub: 0.75, bark: 7, low: 420 },
+  camiao: { turbo: 1, gears: 0.5, teeth: 7, pops: 0, closed: 1, sub: 3, bark: -3, low: 160 },
+  mota: { turbo: 0, gears: 0.35, teeth: 13, pops: 0.7, closed: 0, sub: 0.5, bark: 8, low: 420 },
 };
 
 interface Layer { src: AudioBufferSourceNode; g: GainNode; rpm: number }
@@ -43,6 +43,7 @@ export class Sound {
   private master!: GainNode;
   private engine!: GainNode;
   private tone!: BiquadFilterNode;
+  private bark!: BiquadFilterNode;
   private chassis!: GainNode;
   private outside!: GainNode;
   private outsideF!: BiquadFilterNode;
@@ -131,8 +132,8 @@ export class Sound {
     // motor: um pouco de saturação dá-lhe peso a fundo
     this.tone = this.filter('peaking', 420, 0.6, 3);
     this.engine = this.gain(0, this.tone);
-    const bark = this.filter('peaking', 1900, 0.55, 8);
-    this.tone.connect(this.shaper(2.2)).connect(bark).connect(this.outside);
+    this.bark = this.filter('peaking', 1900, 0.55, 0);
+    this.tone.connect(this.shaper(2.2)).connect(this.bark).connect(this.outside);
     this.outside.connect(this.open);
     this.outside.connect(this.cabin);
     // grave do motor: sente-se mais do que se ouve
@@ -193,6 +194,8 @@ export class Sound {
       });
     this.layers = { on: make(b.on), off: make(b.off) };
     this.loaded = b.id;
+    this.bark.gain.value = MIX[b.id].bark;
+    this.tone.frequency.value = MIX[b.id].low;
   }
 
   /** Toca uma pancada. `where`: por que lado se ouve (−1 a 1). */

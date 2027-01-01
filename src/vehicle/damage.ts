@@ -86,8 +86,8 @@ export class Damage {
   /** Batente no fim do curso: dano proporcional à energia que ele teve de absorver (J). */
   bump(i: number, joules: number) {
     const e = Math.max(0, joules - 350) / 1000, d = e * (1 + 0.2 * e);
-    this.hurt('suspensao', d * 0.042);
-    if (i < 2) this.hurt('direcao', d * 0.017);
+    this.hurt('suspensao', d * 0.13);
+    if (i < 2) this.hurt('direcao', d * 0.05);
     this.hurt('motor', Math.max(0, e - 4) * 0.02);
   }
 
