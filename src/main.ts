@@ -147,6 +147,7 @@ async function boot() {
     release();
     $('menu').hidden = s === 'drive';
     $('hud').hidden = s === 'menu';
+    document.body.classList.toggle('parado', s !== 'drive');
     $('toque').hidden = !(s === 'drive' && touch);
     if (s === 'drive') sound.start();
     session?.setRunning(s === 'drive');
@@ -156,7 +157,7 @@ async function boot() {
     const f = $('folha'), keep = document.activeElement?.id, at = f.scrollTop;
     const name = side?.name ?? ({ rali: 'Rali', etapa: 'Etapa única', treino: 'Treino' } as const)[kind];
     $('menu').className = `${session ? 'na-pista' : 'na-oficina'}${side?.strip ? ' com-faixa' : ''}`;
-    $('m-topo').innerHTML = header(name, rally, opt.level, STAGES.filter((s) => s.gen && save.best(`${s.id}.${opt.cat}`)).length);
+    $('m-topo').innerHTML = header(name, kind === 'rali' || name === 'Oficina' || name === 'Opções' ? rally : null, opt.level, STAGES.filter((s) => s.gen && save.best(`${s.id}.${opt.cat}`)).length);
     $('m-ficha').innerHTML = side?.card ?? '';
     const band = $('m-faixa'), slid = band.scrollLeft;
     band.innerHTML = side?.strip ?? '';

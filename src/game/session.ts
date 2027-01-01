@@ -200,6 +200,10 @@ export class Session {
         if (old) this.scene.add(old);
         o.field.ghosts.forEach((g, i) => {
           const h = new Ghost(g, spec, pace, phys, i % 2 ? 1.2 : -1.1, o.assets);
+          // parados ao lado na partida: a sombra da carroçaria e das rodas chega, a de cada peça do interior não se vê
+          h.model.root.traverse((m) => {
+            if (!m.userData.chapa && !m.userData.roda) m.castShadow = false;
+          });
           this.ghosts.push(h);
           this.scene.add(h.model.root);
         });

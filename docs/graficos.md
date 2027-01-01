@@ -148,7 +148,7 @@ Mesma máquina: 4 vCPU Xeon a 2,6 GHz, **sem placa gráfica**. WebGL 2 em softwa
 
 # Gráficos: imagem de rali (fase 6)
 
-O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: câmara baixa e perto, pista marcada, cascalho a voar, cor contida e quase nada escrito no ecrã. Capturas nos mesmos pontos em `docs/capturas/fase-6/`, antes à esquerda e depois à direita.
+O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: câmara baixa e perto, pista marcada, cascalho a voar, cor contida e quase nada escrito no ecrã. Capturas nos mesmos pontos em `docs/capturas/fase-6/`, antes à esquerda e depois à direita. `etapas.jpg` junta as 13 especiais e `menus.jpg` os menus.
 
 ## O que mudou
 
@@ -183,7 +183,7 @@ O primeiro apareceu ao fazer a ferramenta; os outros quatro são do revisor inde
 4. **Pista com aspeto de veio de madeira.** Os riscos eram contínuos, fortes e em ziguezague. Ficaram mais fracos, aos bocados e com curvas largas.
 5. **Etapas do Saara todas iguais, e uma Plage Blanche sem mar à vista.** Cada etapa da 7 à 11 tem agora chão, pedra, nuvens e ar próprios, e a claridade é pedida por região. Na 11, a linha de água acompanha a pista a uns 40 m e a falésia fica do outro lado.
 
-Também corrigido, da mesma revisão: palmeiras no Rekkam, estevas em flor em janeiro, sol desenhado por cima das nuvens, pedrinhas claras no céu, folhas negras em contraluz, casas de taipa lisas e cor de laranja, neve fora do Alto Atlas, terra de Marraquexe demasiado vermelha e números colados na barra da etapa.
+Também corrigido, da mesma revisão: palmeiras no Rekkam, estevas em flor em janeiro, sol desenhado por cima das nuvens, pedrinhas claras no céu, folhas negras em contraluz, casas de taipa lisas e cor de laranja, os rivais empilhados no ponto zero do mapa até à partida, neve fora do Alto Atlas, terra de Marraquexe demasiado vermelha e números colados na barra da etapa.
 
 ## Revisão das etapas
 
@@ -216,22 +216,23 @@ Mesma máquina das outras fases: 4 vCPU, **sem placa gráfica**, WebGL 2 em soft
 
 | Ponto | Milhões de triângulos | Chamadas de desenho |
 | --- | --- | --- |
-| gravilha | 3,3 → 3,2 | 406 → 487 |
-| algarve | 4,1 → 3,8 | 443 → 518 |
-| rekkam | 5,1 → 4,7 | 404 → 486 |
-| dunas | 1,9 → 1,9 | 380 → 456 |
-| merzouga | 1,7 → 1,7 | 362 → 431 |
-| marraquexe | 3,6 → 3,2 | 382 → 457 |
-| prologo | 4,2 → 4,0 | 446 → 522 |
-| agua | 3,9 → 3,5 | 424 → 510 |
-| interior | 3,4 → 3,3 | 418 → 478 |
-| carro-gravilha | 3,3 → 3,8 | 402 → 471 |
+| gravilha | 3,3 → 3,4 | 406 → 497 |
+| algarve | 4,1 → 4,9 | 443 → 535 |
+| rekkam | 5,1 → 5,6 | 404 → 498 |
+| dunas | 1,9 → 1,9 | 380 → 467 |
+| merzouga | 1,7 → 1,7 | 362 → 444 |
+| marraquexe | 3,6 → 3,8 | 382 → 471 |
+| prologo | 4,2 → 5,1 | 446 → 552 |
+| agua | 3,9 → 4,4 | 424 → 526 |
+| interior | 3,4 → 3,4 | 418 → 490 |
+| carro-gravilha | 3,3 → 4,1 | 402 → 484 |
 
-As chamadas subiram porque capô, portas e guarda-lamas passaram a ser peças separadas. Em troca da câmara mais aberta e das bermas mais cheias, os triângulos ficaram iguais ou abaixo em nove dos dez pontos. Subiram em `carro-gravilha`, porque a câmara fixa da ferramenta não usa o corte por sector.
+As chamadas subiram porque capô, portas e guarda-lamas passaram a ser peças separadas e há mais tipos de erva e rocha. Os triângulos subiram onde há erva a fechar o campo: prólogo, Algarve, Rekkam e Marraquexe. No deserto aberto ficaram iguais. A oficina leva cerca de 0,46 milhões de triângulos e 156 chamadas.
 
 ## O que ficou aquém ou por verificar
 
-- **60 fps a 1080p não foi confirmado.** Não há placa gráfica nesta máquina.
-- Não há público nem fitas à beira da pista.
+- **60 fps a 1080p não foi confirmado.** Não há placa gráfica nesta máquina. Os pontos com erva são os mais pesados; a resolução dinâmica deve compensar, mas só foi testada com uma placa simulada.
+- **Comparado com um jogo comercial de ralis:** a luz, o enquadramento, o pó e as indicações estão perto. A distância está na vegetação, feita de poucos modelos repetidos, no pormenor das rochas e dos edifícios vistos de perto, e na falta de público e fitas.
 - As peças caídas ficam no chão, mas o carro passa por elas sem lhes tocar. A mota não perde peças.
 - Os trilhos e as bermas da pista não se sentem na suspensão.
+- Há contornos serrilhados no carro nas capturas. A ferramenta só desenha 12 fotogramas; falta ver com o jogo a correr.

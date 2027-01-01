@@ -67,6 +67,8 @@ export class Ghost {
 
   constructor(readonly info: GhostInfo, private spec: VehicleSpec, private pace: PaceProfile, phys: PhysicsWorld, private lane: number, assets: Assets) {
     this.model = makeModel(spec, 0, info.livery, assets);
+    // só aparece depois de posto no seu lugar na pista; até lá estaria no ponto zero do mapa
+    this.model.root.visible = false;
     this.body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0));
     const b = spec.body;
     this.collider = phys.world.createCollider(RAPIER.ColliderDesc.cuboid(b.half, (b.top - b.floor) / 2, (b.rear - b.front) / 2).setFriction(0.3), this.body);

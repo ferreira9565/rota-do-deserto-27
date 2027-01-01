@@ -238,6 +238,7 @@ export class Skin {
       if (see) m.renderOrder = 3;
       if (p.kind === 'decalque') m.renderOrder = 1;
       m.userData.chapa = SHELL.has(n);
+      m.userData.roda = n === 'roda' || n === 'roda_longe';
       g.add(m);
     }
     to.add(g);

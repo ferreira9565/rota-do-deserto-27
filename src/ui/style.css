@@ -68,6 +68,8 @@ button:focus-visible { outline: 4px solid var(--perigo); outline-offset: 2px; }
 .etapa.papel:not(.interior) #roadbook { display: block; }
 /* no interior lê-se o painel e o roadbook do próprio carro */
 .interior #notas, .interior #painel { display: none; }
+/* em pausa só se vê o menu */
+.parado #hud, .parado #baliza { visibility: hidden; }
 /* baliza do waypoint, presa ao sítio dele na paisagem */
 #baliza { position: fixed; left: 0; top: 0; pointer-events: none; }
 #baliza > * { position: absolute; left: 0; transform: translateX(-50%); white-space: nowrap; }
