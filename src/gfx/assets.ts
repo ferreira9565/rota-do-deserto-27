@@ -18,6 +18,10 @@ export interface Assets {
   useCar(id: string): Promise<void>;
   /** Troca as camadas do chão pelas da região; só descarrega as que ainda faltam. */
   useGround(layers: number[]): Promise<void>;
+  /** Paredes e telhados das aldeias: cor com altura, e relevo. Camadas: taipa, taipa com pedra, cal, telha. */
+  walls: readonly [THREE.Texture, THREE.Texture] | null;
+  /** Lê as paredes na primeira etapa que tem casas. */
+  useWalls(): Promise<void>;
 }
 
 /** Na versão de ficheiro único, os recursos vêm embutidos na página. */
@@ -89,7 +93,12 @@ export async function loadAssets(renderer: WebGPURenderer, progress: (k: number)
     step(gltf.loadAsync('./models/vegetacao.glb')),
   ]);
   const out: Assets = {
-    groundColor: cor, groundRelief: rel, dust: po as Assets['dust'], props, flora, cars: new Map(),
+    groundColor: cor, groundRelief: rel, dust: po as Assets['dust'], props, flora, cars: new Map(), walls: null,
+    async useWalls() {
+      if (out.walls) return;
+      const [c, r] = await Promise.all(['corp', 'relp'].map((n) => Promise.all([0, 1, 2, 3].map((i) => tex(`${n}${i}`)))));
+      out.walls = [stack(c, true), stack(r, false)];
+    },
     async useCar(id) {
       if (!out.cars.has(id)) out.cars.set(id, await gltf.loadAsync(`./models/${id}/vehicle.glb`));
     },

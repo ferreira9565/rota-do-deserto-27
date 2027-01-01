@@ -142,6 +142,21 @@ function parapet(b: Builder, w: number, d: number, H: number, up: number, t: num
   b.box(-X + t, H, Z - t, X - t, H + up, Z, c, K.Wall, 'beo');
 }
 
+/** Cimo de parede de barro, gasto pela chuva: aos troços, com a altura a variar. */
+function worn(b: Builder, x0: number, z0: number, x1: number, z1: number, H: number, up: number, t: number, c: THREE.Color, r: () => number) {
+  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? x1 - x0 : z1 - z0, n = Math.max(3, Math.round(L / 0.55)), hs: number[] = [];
+  for (let i = 0; i <= n; i++) hs.push(H + up + (r() - 0.5) * 0.09 - (r() < 0.12 ? 0.1 : 0));
+  const P = (i: number, y: number, d: number): V3 => (alongX ? [x0 + (L * i) / n, y, z0 + d] : [x0 + d, y, z0 + (L * i) / n]);
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [hs[i], hs[i + 1]], f = (l: V3[]) => b.quad(alongX ? l : [...l].reverse(), c, K.Wall);
+    f([P(i, H, t), P(i + 1, H, t), P(i + 1, q - 0.03, t), P(i, p - 0.03, t)]);
+    f([P(i + 1, H, 0), P(i, H, 0), P(i, p - 0.03, 0), P(i + 1, q - 0.03, 0)]);
+    // o lombo é arredondado: duas águas baixas
+    f([P(i, p - 0.03, t), P(i + 1, q - 0.03, t), P(i + 1, q + 0.03, t / 2), P(i, p + 0.03, t / 2)]);
+    f([P(i, p + 0.03, t / 2), P(i + 1, q + 0.03, t / 2), P(i + 1, q - 0.03, 0), P(i, p - 0.03, 0)]);
+  }
+}
+
 /** Casa de taipa: paredes a estreitar, vãos pequenos com grade, vigas à vista, merlões nos cantos. */
 function taipa(b: Builder, h: House, r: () => number, red: number) {
   const { w, d, h: H } = h, wall = C('#a37c5e').lerp(C('#c9a684'), h.tint).lerp(C('#a4563c'), red), rim = wall.clone().multiplyScalar(0.9).lerp(C('#e6cfae'), r() < 0.3 ? 0.55 : 0);
@@ -159,8 +174,27 @@ function taipa(b: Builder, h: House, r: () => number, red: number) {
   walls(b, w, d, -1.2, mid, sets(0), wall, two ? 0 : bt);
   if (two) walls(b, w, d, mid, H, sets(1), wall, bt);
   const k = 1 - bt;
-  parapet(b, w, d, H, 0.42, 0.26, rim, wall.clone().multiplyScalar(0.92), k);
   const X = (w / 2) * k, Z = (d / 2) * k;
+  b.quad([[-X, H - 0.02, Z], [X, H - 0.02, Z], [X, H - 0.02, -Z], [-X, H - 0.02, -Z]], wall.clone().multiplyScalar(0.92), K.Wall);
+  for (const z of [-Z, Z - 0.28]) worn(b, -X, z, X, z, H, 0.42, 0.28, rim, r);
+  for (const x of [-X, X - 0.28]) worn(b, x, -Z, x, Z, H, 0.42, 0.28, rim, r);
+  // no terraço: casota da escada, e roupa ou esteiras a secar
+  if (r() < 0.45) {
+    const sx = X * 0.35, sz = (r() < 0.5 ? -1 : 1) * (Z - 1.35);
+    b.box(sx - 1.1, H - 0.1, sz - 1, sx + 1.1, H + 1.95, sz + 1, wall, K.Wall, 'bc');
+    b.quad([[sx - 1.2, H + 1.9, sz + 1.1], [sx + 1.2, H + 2.06, sz + 1.1], [sx + 1.2, H + 2.06, sz - 1.1], [sx - 1.2, H + 1.9, sz - 1.1]], rim, K.Wall);
+    b.box(sx - 1.13, H + 0.02, sz - 0.4, sx - 1.09, H + 1.7, sz + 0.4, metal, K.Paint, 'eb');
+  }
+  if (r() < 0.35) {
+    const z = Z * (r() - 0.5), cloth = C(pick(r, ['#8c3b2c', '#d9cdb4', '#3f5f7a', '#b0803a']));
+    b.box(-X + 0.02, H + 0.05, z - 0.9, -X - 0.05, H + 0.5, z + 0.9, cloth, K.Paint, 'b');
+    b.box(-X - 0.05, H - 0.85, z - 0.9, -X - 0.02, H + 0.5, z + 0.9, cloth, K.Paint, 'b');
+  }
+  // goteiras de madeira, com a água da chuva a escorrer pela parede
+  for (let i = 0; i < 2; i++) {
+    const x = (r() - 0.5) * w * 0.7, s = i ? 1 : -1;
+    b.box(x - 0.07, H + 0.02, s > 0 ? Z - 0.1 : -Z - 0.5, x + 0.07, H + 0.14, s > 0 ? Z + 0.5 : -Z + 0.1, C('#5d4430'), K.Paint);
+  }
   for (const x of [-1, 1]) for (const z of [-1, 1]) {
     const px = x * (X - 0.22), pz = z * (Z - 0.22);
     b.box(px - 0.24, H + 0.4, pz - 0.24, px + 0.24, H + 0.72, pz + 0.24, rim, K.Wall, 'b');
@@ -228,7 +262,7 @@ export function village(t: StageTerrain, assets: Assets): THREE.Mesh | null {
   return o;
 }
 
-/** Reboco com relevo fotográfico, manchas e terra salpicada junto ao chão; telha com canais. */
+/** Paredes e telhas fotografadas, com a cor da casa, manchas e terra salpicada junto ao chão. */
 function plaster(a: Assets, white: boolean) {
   const m = new MeshPhysicalNodeMaterial({ metalness: 0, side: THREE.DoubleSide, specularIntensity: 0.5 }), noise = noiseTexture();
   const all: N = T.Fn(() => {
@@ -236,8 +270,11 @@ function plaster(a: Assets, white: boolean) {
     const isWall = T.step(k, 0.5), isTile = T.step(0.5, k).mul(T.step(k, 1.5)), glass = T.step(2.5, k);
     // coordenada ao longo da parede
     const along = T.normalize(T.vec2(n.z, n.x.negate()).add(T.vec2(1e-4, 0))), flat = T.smoothstep(0.6, 0.8, n.y), u = T.mix(P.xz.dot(along), P.x, flat), v = T.mix(P.y, P.z, flat), uv = T.vec2(u, v);
-    const r = T.texture(a.groundRelief, uv.mul(0.42)).depth(T.int(2)), c = T.texture(a.groundColor, uv.mul(0.42)).depth(T.int(2)), big = T.texture(noise, uv.mul(0.05)), run = T.texture(noise, T.vec2(u.mul(0.35), v.mul(0.03)));
-    const grain = T.mix(T.float(1), T.luminance(c.rgb).mul(4), white ? 0.16 : 0.5), dirt = T.smoothstep(white ? 0.9 : 0.6, 0, y.add(big.y.sub(0.5).mul(1.3))).mul(white ? 0.42 : 0.3);
+    const big = T.texture(noise, uv.mul(0.05)), run = T.texture(noise, T.vec2(u.mul(0.35), v.mul(0.03)));
+    // fotografias de parede a sério: no deserto, taipa com o reboco a cair e, às manchas, pedra à vista; no Algarve, cal
+    const look = (l: number, at: N, s: number) => (a.walls ? ([0, 1] as const).map((i) => T.texture(a.walls![i], at.div(s)).depth(T.int(l)).toVar()) : [T.texture(a.groundColor, at.mul(0.42)).depth(T.int(2)), T.texture(a.groundRelief, at.mul(0.42)).depth(T.int(2))]) as [N, N];
+    const [c0, r0] = look(white ? 2 : 0, uv, white ? 2.6 : 2.3), [c1, r1] = white ? [c0, r0] : look(1, uv.add(0.37), 2.5), old = white ? T.float(0) : T.smoothstep(0.47, 0.62, T.texture(noise, P.xz.mul(0.009)).x.mul(0.45).add(big.z.mul(0.3)).add(c0.w.mul(0.25)));
+    const c = T.mix(c0, c1, old), r = T.mix(r0, r1, old), grain = T.mix(T.vec3(1), c.rgb.mul(4), white ? 0.34 : 0.85), dirt = T.smoothstep(white ? 0.9 : 0.6, 0, y.add(big.y.sub(0.5).mul(1.3))).mul(white ? 0.42 : 0.3);
     const wall = tint.mul(grain).mul(big.x.sub(0.5).mul(white ? 0.16 : 0.4).add(1)).mul(run.y.sub(0.5).mul(white ? 0.16 : 0.3).add(1)).toVar();
     if (!white) {
       // taipa: fiadas de 80 cm com a junta gasta, furos das traves do taipal e reboco caído às manchas
@@ -248,16 +285,18 @@ function plaster(a: Assets, white: boolean) {
       wall.assign(T.mix(wall, wall.mul(T.vec3(0.8, 0.74, 0.68)).mul(straw.add(1)), bare.mul(0.8)));
     }
     wall.assign(T.mix(wall, wall.mul(T.vec3(0.62, 0.47, 0.36)), dirt));
-    // telha de canudo: canais a descer e fiadas de 35 cm
-    const tu = u.mul(5.2), tv = v.mul(4.6), id = T.hash(T.floor(tu).add(T.floor(tv).mul(57)).add(300)), wave = T.sin(tu.mul(6.283));
-    const tile = tint.mul(wave.mul(0.24).add(0.84)).mul(id.mul(0.5).add(0.72)).mul(T.smoothstep(0, 0.14, T.fract(tv)).mul(0.35).add(0.65));
+    // telha de canudo, com os canais a descer a água do telhado
+    const down = T.vec2(along.y, along.x.negate()), t0 = T.vec2(P.xz.dot(along), P.xz.dot(down).div(n.y.max(0.3))), [tc, tr] = look(3, t0, 2.5);
+    const tile = tint.mul(tc.rgb.mul(4)).mul(big.x.sub(0.5).mul(0.5).add(1));
     const col = T.select(isTile.greaterThan(0.5), tile, T.select(isWall.greaterThan(0.5), wall, tint.mul(big.x.mul(0.3).add(0.85))));
     const s = T.vec3(along.x, 0, along.y);
-    const bump = s.mul(r.x.mul(2).sub(1)).add(T.vec3(0, r.y.mul(2).sub(1), 0)).mul(isWall).mul(white ? 0.16 : 0.42).add(s.mul(T.cos(tu.mul(6.283))).mul(isTile).mul(0.75));
-    return T.mat3(T.normalize(n.add(bump)), col, T.vec3(T.mix(T.mix(T.float(0.92), T.float(0.55), T.step(1.5, k)), 0.12, glass), 0, 0));
+    const bump = s.mul(r.x.mul(2).sub(1)).add(T.vec3(0, r.y.mul(2).sub(1), 0)).mul(isWall).mul(white ? 0.55 : 1.1).add(s.mul(tr.x.mul(2).sub(1)).add(T.vec3(down.x, 0, down.y).mul(tr.y.mul(2).sub(1))).mul(isTile).mul(1.1));
+    const shut = T.select(isTile.greaterThan(0.5), tr.w, T.select(isWall.greaterThan(0.5), T.mix(T.float(1), r.w, white ? 0.5 : 0.9), T.float(1)));
+    return T.mat3(T.normalize(n.add(bump)), col, T.vec3(T.mix(T.mix(T.float(0.92), T.float(0.55), T.step(1.5, k)), 0.12, glass), shut, 0));
   })().toVar('casa');
   m.normalNode = T.normalize(T.cameraViewMatrix.mul(T.vec4(all.element(0), 0)).xyz);
   m.colorNode = all.element(1);
   m.roughnessNode = all.element(2).x;
+  m.aoNode = all.element(2).y;
   return m;
 }

@@ -105,6 +105,7 @@ async function boot() {
     input.manual = !opt.caixa;
     input.vibrate = opt.vibracao;
     session?.setAids({ abs: opt.abs, tc: opt.tracao, esc: opt.estabilidade, auto: opt.caixa });
+    session?.setDamage(opt.danos);
   };
 
   /** Prepara uma sessão nova; o ecrã de espera é pintado antes do trabalho pesado. */
@@ -130,6 +131,7 @@ async function boot() {
     };
     const noise = sound.prepare(o.spec).catch((e) => console.warn('Som por preparar', e));
     // as texturas da região só se descarregam quando a etapa as pede; se falharem, ficam as anteriores
+    if (o.terrain.houses.length) await assets.useWalls().catch((e) => console.warn('Paredes por carregar', e));
     await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
     // sem modelo joga-se com um bloco, e tenta-se outra vez na etapa seguinte
     await assets.useCar(o.spec.id).catch((e) => console.warn('Modelo por carregar', e));
@@ -224,7 +226,7 @@ async function boot() {
     wire('o-som', (e) => (opt.som = Number(e.value)));
     wire('o-voz', (e) => (opt.vozVolume = Number(e.value)));
     wire('o-vozon', (e) => (opt.voz = e.checked));
-    for (const k of ['abs', 'tracao', 'estabilidade', 'caixa', 'vibracao'] as const) 
+    for (const k of ['abs', 'tracao', 'estabilidade', 'caixa', 'vibracao', 'danos'] as const) 
       wire(`o-${k}`, (e) => {
         opt[k] = e.checked;
         assist();
