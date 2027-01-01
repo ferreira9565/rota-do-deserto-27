@@ -19,6 +19,8 @@ export interface Sim {
   readonly gear: number;
   readonly steerAngle: number;
   readonly throttle: number;
+  /** Travão aplicado, 0 a 1. */
+  readonly pedal: number;
   pressure: Pressure;
   readonly airTime: number;
   readonly stuck: boolean;

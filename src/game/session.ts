@@ -3,6 +3,7 @@ import type { Sound } from '../audio/sound';
 import { CameraRig, CAMERAS } from '../core/cameras';
 import type { Action, Input } from '../core/input';
 import type { Difficulty } from '../data/difficulty';
+import { rivalsFor } from '../data/rivals';
 import { PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
 import { Debris } from '../fx/debris';
@@ -19,6 +20,7 @@ import { PENALTY, StageRun } from '../rally/stageRun';
 import { LapTimer } from '../training/lap';
 import { DigGame } from '../ui/dig';
 import { $, formatTime, type Hud } from '../ui/hud';
+import { NoteTiles } from '../ui/noteTiles';
 import { Telemetry } from '../ui/telemetry';
 import { Autopilot } from '../vehicle/autopilot';
 import type { Repair } from '../vehicle/damage';
@@ -34,6 +36,7 @@ import { FixedClock, STEP } from '../physics/clock';
 import { NO_INPUT, type DriveInput } from '../physics/types';
 import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
+import { Meadow } from '../world/meadow';
 import { Scatter } from '../world/scatter';
 import { Sky } from '../world/sky';
 import type { Assets } from '../gfx/assets';
@@ -44,7 +47,7 @@ import { TestTrack } from '../world/testTrack';
 import type { Terrain } from '../world/terrain';
 import { TerrainView } from '../world/terrainView';
 import { Water } from '../world/water';
-import { smoothstep } from '../core/math';
+import { clamp, smoothstep } from '../core/math';
 import { makeRng } from '../core/rng';
 
 export interface SessionOpts {
@@ -93,7 +96,6 @@ export class Session {
   private readonly ghosts: Ghost[] = [];
   private readonly pace: PaceProfile | null = null;
   private readonly water: Water | null = null;
-  private show: VehicleView | null = null;
   /** Intensidade da tempestade de areia, 0 a 1. */
   private storm = 0;
   private stormWarned = false;
@@ -105,6 +107,14 @@ export class Session {
   private halted = 0;
   private readonly sky: Sky;
   private readonly scatter: Scatter;
+  private readonly meadow: Meadow;
+  private tiles: NoteTiles | null = null;
+  /** Nome e número de cada adversário, para a classificação no ecrã. */
+  private names = new Map<string, { nome: string; num: number }>();
+  private rankAt = 0;
+  private readonly spot = new THREE.Vector3();
+  /** Primeiro fotograma: o prado semeia-se todo de uma vez. */
+  private fresh = true;
   private readonly dust: Dust;
   private debris: Debris;
   private readonly trails: Trails;
@@ -131,7 +141,9 @@ export class Session {
   private idle = 0;
   private smoke = new THREE.Color();
   private smokeAt = new THREE.Vector3();
-  private rockDust = new THREE.Color('#b8a48c');
+  /** Pedrinhas e o pó que sai da pedra, na cor da pedra da região. */
+  private pebble = new THREE.Color();
+  private rockDust = new THREE.Color();
   private tint = new THREE.Color();
   private heavyTint = new THREE.Color();
   private spray = new THREE.Color('#e4eeee');
@@ -163,6 +175,7 @@ export class Session {
     this.scatter = new Scatter(terrain, palette, o.assets, o.quality);
     this.scatter.uSun.value.copy(this.sky.dir);
     this.scatter.uBack.value = this.sky.sun.intensity * 0.09;
+    this.meadow = new Meadow(terrain, palette, o.quality, this.sky.dir, this.sky.sun.intensity * 0.075);
     this.dust = new Dust(o.assets.dust, o.quality > 0);
     this.model = makeModel(spec, this.sim.hardpointY, playerLivery(spec.id), o.assets);
     this.debris = new Debris(this.scene, (x, z) => terrain.height(x, z));
@@ -170,9 +183,11 @@ export class Session {
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
     this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
+    this.pebble.set(palette.stone).lerp(this.dustCol, 0.25);
+    this.rockDust.set(palette.stone).lerp(this.dustCol, 0.55);
     this.model.dirtColor.value.set(palette.dust).multiplyScalar(0.82);
     this.ground.uCloud.value = palette.clouds;
-    this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
+    this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.meadow.group, this.model.root, this.dust.points, this.trails.group);
     this.scene.add(this.stage ? stageLandmarks(this.stage, o.assets) : terrain instanceof TestTrack ? stationBoards(terrain) : trainingMarkers(terrain));
 
     if (this.stage) {
@@ -180,6 +195,7 @@ export class Session {
       this.scene.add(this.water.group);
       if (o.field) {
         const pace = (this.pace = new PaceProfile(this.stage));
+        for (const r of rivalsFor(spec.id)) this.names.set(r.id, r);
         const old = earlierTracks(this.stage, o.field.opened, spec);
         if (old) this.scene.add(old);
         o.field.ghosts.forEach((g, i) => {
@@ -198,8 +214,10 @@ export class Session {
       this.model.mountRoadbook(this.roadTex);
       this.countdown = 4;
       this.road.draw(this.run.state);
+      this.tiles = new NoteTiles($<HTMLCanvasElement>('notas'), track, this.nav);
     } else this.lap = new LapTimer(track.length);
     $('hud').classList.toggle('etapa', !!this.stage);
+    hud.stage(this.stage ? { titulo: 'Rota do Deserto 27', etapa: this.stage.stage.nome, length: track.length, waypoints: this.stage.waypoints.map((w) => w.s) } : null);
     $('hud').classList.toggle('mota', !!spec.bike);
     this.copilot = new Copilot((t) => hud.caption(t), o.voice, o.voiceVolume);
     this.auto = o.auto ? new Autopilot(track, this.sim, 0.92, (s) => this.stage?.safeSpeed(s) ?? Infinity) : null;
@@ -220,26 +238,8 @@ export class Session {
     return !!this.stage && (this.o.level.copilot || this.o.spec.copilot);
   }
 
-  /** Mostra outro veículo no menu, sem recarregar a etapa. */
-  preview(spec: VehicleSpec | null) {
-    if (this.show) {
-      this.scene.remove(this.show.root);
-      this.show.dispose();
-      this.show = null;
-    }
-    this.model.root.visible = !spec;
-    if (!spec) return;
-    this.show = makeModel(spec, 0, playerLivery(spec.id), this.o.assets);
-    const p = this.start, t = this.o.terrain, h = (d: number) => t.height(p.x + p.dx * d, p.z + p.dz * d), a = h(1.5), b = h(-1.5);
-    this.show.root.position.set(p.x, (a + b) / 2 + spec.wheelRadius, p.z);
-    this.show.root.rotation.set(Math.atan2(a - b, 3), Math.atan2(-p.dx, -p.dz), 0, 'YXZ');
-    this.show.updateGhost(0, 0.3, 0);
-    this.scene.add(this.show.root);
-  }
-
   setRunning(on: boolean) {
     this.running = on;
-    if (on) this.preview(null);
     if (!on) this.copilot.stop();
     this.model.setInterior(on && this.rig.mode === 2);
     $('hud').classList.toggle('interior', this.rig.mode === 2);
@@ -329,14 +329,16 @@ export class Session {
   }
 
   render(post: Post, dt: number) {
+    post.light = this.o.palette.light ?? 1;
+    post.uWarm.value = this.o.palette.warm ?? 1;
     post.render(this.scene, this.rig.cam, dt, this.running && this.rig.mode === 2);
   }
 
   /** Chão próximo, vento, nuvens e sujidade do carro. */
   private decorate(dt: number) {
-    const { sim, model } = this, at = (this.show ?? model).root.position;
+    const { sim, model } = this, at = model.root.position;
     this.ground.uT.value += dt;
-    this.sky.uT.value = this.scatter.uT.value = this.ground.uT.value;
+    this.sky.uT.value = this.scatter.uT.value = this.meadow.uT.value = this.ground.uT.value;
     this.ground.near.follow(at.x, at.z);
     if (sim.airTime > 0 || !this.running) return;
     const wet = sim.surface[S.agua];
@@ -410,6 +412,17 @@ export class Session {
     }
   }
 
+  /** Classificação ao ritmo atual: quem vai logo à frente, tu e quem vem logo atrás. */
+  private showRank() {
+    const f = this.o.field, run = this.run;
+    if (!f || !this.pace || !run) return;
+    const k = this.pace.frac(Math.max(0, this.near.s)), all = f.rivals.filter((r) => !r.out).map((r) => ({ t: r.t * k, me: false, ...this.names.get(r.id)! }));
+    all.push({ t: run.total, me: true, nome: 'Tu', num: playerLivery(this.o.spec.id).num });
+    all.sort((a, b) => a.t - b.t);
+    const i = all.findIndex((r) => r.me), from = Math.max(0, Math.min(all.length - 3, i - 1));
+    this.hud.rank(all.slice(from, from + 3).map((r, q) => ({ pos: from + q + 1, nome: r.nome, num: r.num, me: r.me })));
+  }
+
   /** Classificação virtual num ponto do percurso. */
   private split(s: number): string {
     const f = this.o.field;
@@ -460,7 +473,7 @@ export class Session {
       // pedrinhas projetadas em piso duro
       const loose = w.w[S.gravilha] + w.w[S.pedra] * 0.7;
       for (let n = Math.min(6, (go * 1.1 + work * 11) * loose * dt); r() < n; n--)
-        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 1.2 + r() * (1.8 + go * 0.1 + work * 0.2), v.z * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 0.01 + r() * r() * 0.04, 0.5 + r() * 0.5, PEBBLE, this.rockDust);
+        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 1.2 + r() * (1.8 + go * 0.1 + work * 0.2), v.z * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 0.01 + r() * r() * 0.04, 0.5 + r() * 0.5, PEBBLE, this.pebble);
       this.tint.copy(this.rockDust).lerp(this.dustCol, Math.min(1, w.dust + w.soft * 0.3));
       const c = w.contact, d = Math.max(go, 1), ux = v.x / d, uz = v.z / d;
       // areia projetada: cortina densa que sai da roda e cai em poucos metros
@@ -601,9 +614,9 @@ export class Session {
     if (state === 'menu') {
       this.menuT += dt;
       const a = Math.atan2(-this.start.dx, -this.start.dz) + Math.PI + 0.75 + Math.sin(this.menuT * 0.12) * 0.25;
-      const c = model.root.position, wide = rig.cam.aspect > 1.3 ? 1 : 0, far = (this.show?.spec ?? this.o.spec).camera.dist * 0.97;
+      const c = model.root.position, tall = rig.cam.aspect < 1, far = this.o.spec.camera.dist * (tall ? 1.7 : 1.16);
       rig.cam.position.set(c.x + Math.sin(a) * far, c.y + 1.25, c.z + Math.cos(a) * far);
-      rig.cam.lookAt(c.x + Math.cos(a) * -2.3 * wide, c.y + 0.75, c.z + Math.sin(a) * 2.3 * wide);
+      rig.cam.lookAt(c.x, c.y + (tall ? -0.6 : 0.7), c.z);
     } else if (state === 'drive') {
       let rough = 0;
       if (sim.airTime === 0) sim.surface.forEach((w, i) => (rough += w * SURFACES[i].rough));
@@ -614,6 +627,8 @@ export class Session {
     if (this.stage?.sea) this.sky.setMist(this.stage.coast(rig.cam.position.x, rig.cam.position.z));
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z, rig.cam);
+    this.meadow.update(rig.cam, this.fresh);
+    this.fresh = false;
     for (const g of this.ghosts) g.model.lod(g.model.root.position.distanceTo(rig.cam.position));
     this.sky.update(rig.cam.position, model.root.position);
     rig.cam.updateMatrixWorld();
@@ -622,7 +637,7 @@ export class Session {
     this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? rig.dist + 3.5 : 3;
     if (state !== 'menu') {
       const info = this.run
-        ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'
+        ? ''
         : [this.best !== null && `Melhor ${formatTime(this.best)}`, this.last !== null && `Última ${formatTime(this.last)}`].filter(Boolean).join('  ') || 'Primeira volta';
       const kmh = sim.speed * 3.6;
       this.idle = this.countdown <= 0 && kmh < 8 ? this.idle + dt : 0;
@@ -631,9 +646,19 @@ export class Session {
       if (this.run) {
         hud.damage(sim.damage);
         hud.limit(this.run.zone?.limit ?? null, sim.speed * 3.6);
-        const w = this.stage!.waypoints[this.run.next];
+        const nav = this.nav!, w = this.stage!.waypoints[this.run.next], prev = nav.notes[Math.max(0, nav.index - 1)];
+        hud.nav({ toNext: nav.toNext, odo: nav.odo, part: nav.odo - prev.s, s: this.near.s, next: this.run.state.filter((q) => q === 'validado').length, total: this.run.state.length, penalty: this.run.penaltyTotal, state: this.run.state });
+        this.tiles!.draw();
+        if ((this.rankAt -= dt) <= 0) {
+          this.rankAt = 1;
+          this.showRank();
+        }
         const d = w ? Math.hypot(w.x - sim.curr.x, w.z - sim.curr.z) : Infinity;
-        hud.arrow(d < this.o.level.arrow ? angleDiff(bearing(w.x - sim.curr.x, w.z - sim.curr.z), sim.heading) : null, d, this.run.next + 1);
+        const shown = d < this.o.level.arrow;
+        hud.arrow(shown ? angleDiff(bearing(w.x - sim.curr.x, w.z - sim.curr.z), sim.heading) : null);
+        // a baliza assenta no chão do waypoint e fica à vista mesmo atrás de uma crista
+        if (shown) this.spot.set(w.x, this.o.terrain.height(w.x, w.z), w.z).project(rig.cam);
+        hud.beacon(shown && this.spot.z < 1 && Math.abs(this.spot.x) < 0.96 ? hud.clear((this.spot.x * 0.5 + 0.5) * innerWidth, clamp(0.5 - this.spot.y * 0.5, 0.3, 0.8) * innerHeight) : null, d, this.run.next + 1);
         if (this.road!.draw(this.run.state)) this.roadTex!.needsUpdate = true;
       }
       model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, gearLabel(sim));

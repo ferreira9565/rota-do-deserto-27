@@ -1,11 +1,11 @@
 import type { DriveInput } from '../physics/types';
 import { clamp } from './math';
 
-export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice' | 'telemetry' | 'gearUp' | 'gearDown';
+export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice' | 'telemetry' | 'gearUp' | 'gearDown' | 'paper';
 
 const KEYS: Record<string, Action> = {
   KeyC: 'camera', KeyR: 'recover', KeyP: 'pause', Escape: 'pause', KeyE: 'dig', KeyQ: 'pressDown', KeyT: 'pressUp',
-  KeyF: 'sync', KeyZ: 'odoMinus', KeyX: 'odoPlus', KeyG: 'repair', KeyV: 'voice', F2: 'telemetry', KeyK: 'gearUp', KeyJ: 'gearDown',
+  KeyF: 'sync', KeyZ: 'odoMinus', KeyX: 'odoPlus', KeyG: 'repair', KeyV: 'voice', KeyB: 'paper', F2: 'telemetry', KeyK: 'gearUp', KeyJ: 'gearDown',
 };
 /** Botões do comando (mapa normalizado). */
 const PAD: [number, Action][] = [[3, 'camera'], [1, 'recover'], [9, 'pause'], [2, 'dig'], [14, 'pressDown'], [15, 'pressUp'], [5, 'sync'], [13, 'odoMinus'], [12, 'odoPlus'], [4, 'repair']];
@@ -26,7 +26,7 @@ export class Input {
   vibrate = true;
   onAction: (a: Action) => void = () => {};
   /** Navegação nos menus com o comando. */
-  onMenu: (a: 'next' | 'prev' | 'ok' | 'back') => void = () => {};
+  onMenu: (a: 'up' | 'down' | 'left' | 'right' | 'ok' | 'back') => void = () => {};
   private menuHeld = '';
   constructor() {
     addEventListener('keydown', (e) => {
@@ -49,8 +49,8 @@ export class Input {
   pollMenu(menu: boolean) {
     const g = navigator.getGamepads?.().find((p) => p && p.connected);
     if (!menu || !g) return;
-    const b = (i: number) => g.buttons[i]?.pressed ?? false, y = g.axes[1] ?? 0;
-    const now = b(0) ? 'ok' : b(1) ? 'back' : b(13) || b(15) || y > 0.6 ? 'next' : b(12) || b(14) || y < -0.6 ? 'prev' : b(9) ? 'pause' : '';
+    const b = (i: number) => g.buttons[i]?.pressed ?? false, x = g.axes[0] ?? 0, y = g.axes[1] ?? 0;
+    const now = b(0) ? 'ok' : b(1) ? 'back' : b(13) || y > 0.6 ? 'down' : b(12) || y < -0.6 ? 'up' : b(15) || x > 0.6 ? 'right' : b(14) || x < -0.6 ? 'left' : b(9) ? 'pause' : '';
     if (now === this.menuHeld) return;
     this.menuHeld = now;
     // o botão que fechou o menu não deve valer como ação ao volante

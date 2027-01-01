@@ -144,7 +144,7 @@ function parapet(b: Builder, w: number, d: number, H: number, up: number, t: num
 
 /** Casa de taipa: paredes a estreitar, vãos pequenos com grade, vigas à vista, merlões nos cantos. */
 function taipa(b: Builder, h: House, r: () => number, red: number) {
-  const { w, d, h: H } = h, wall = C('#a8704a').lerp(C('#cfa277'), h.tint).lerp(C('#a4563c'), red), rim = wall.clone().multiplyScalar(0.9).lerp(C('#e6cfae'), r() < 0.3 ? 0.55 : 0);
+  const { w, d, h: H } = h, wall = C('#a37c5e').lerp(C('#c9a684'), h.tint).lerp(C('#a4563c'), red), rim = wall.clone().multiplyScalar(0.9).lerp(C('#e6cfae'), r() < 0.3 ? 0.55 : 0);
   const metal = C(pick(r, ['#3c6b72', '#2f5d8a', '#4f7a4a', '#7c3a2a', '#8a7a5a'])), frame = r() < 0.45 ? C(pick(r, ['#efe3cb', '#4f86a8', '#d9c08a'])) : undefined, bt = 0.05, two = H > 5;
   const sets = (f: number) => [0, 1, 2, 3].map((s) => {
     const L = s < 2 ? d : w, n = Math.max(1, Math.floor(L / 3)), o: Opening[] = [];
@@ -185,7 +185,7 @@ function taipa(b: Builder, h: House, r: () => number, red: number) {
 
 /** Torre sineira (Algarve) ou minarete. */
 function tower(b: Builder, h: House, white: boolean, red: number) {
-  const { w, h: H } = h, wall = white ? C('#eaf2f2') : C('#bd8257').lerp(C('#a4563c'), red), band = white ? C('#c79a3b') : C('#ead9ba'), dark = C('#211c19'), S = w / 2;
+  const { w, h: H } = h, wall = white ? C('#eaf2f2') : C('#b58c6b').lerp(C('#a4563c'), red), band = white ? C('#c79a3b') : C('#ead9ba'), dark = C('#211c19'), S = w / 2;
   const slot = (y: number, s: number): Opening => ({ x: 0, y, w: s, h: white ? 1.7 : 0.9, color: C('#3f5a5e'), frame: band });
   walls(b, w, w, -1.2, H * 0.55, [[{ x: 0, y: 0.1, w: 1, h: 2.1, door: true, color: C('#5c3a26'), frame: band }], [], [], []], wall);
   walls(b, w, w, H * 0.55, H, [0, 1, 2, 3].map(() => [slot(H * 0.62, white ? 1.1 : 0.55)]), wall);
@@ -239,6 +239,14 @@ function plaster(a: Assets, white: boolean) {
     const r = T.texture(a.groundRelief, uv.mul(0.42)).depth(T.int(2)), c = T.texture(a.groundColor, uv.mul(0.42)).depth(T.int(2)), big = T.texture(noise, uv.mul(0.05)), run = T.texture(noise, T.vec2(u.mul(0.35), v.mul(0.03)));
     const grain = T.mix(T.float(1), T.luminance(c.rgb).mul(4), white ? 0.16 : 0.5), dirt = T.smoothstep(white ? 0.9 : 0.6, 0, y.add(big.y.sub(0.5).mul(1.3))).mul(white ? 0.42 : 0.3);
     const wall = tint.mul(grain).mul(big.x.sub(0.5).mul(white ? 0.16 : 0.4).add(1)).mul(run.y.sub(0.5).mul(white ? 0.16 : 0.3).add(1)).toVar();
+    if (!white) {
+      // taipa: fiadas de 80 cm com a junta gasta, furos das traves do taipal e reboco caído às manchas
+      const lift = v.div(0.82).add(big.x.sub(0.5).mul(0.5)), f = T.fract(lift), id = T.floor(lift), spot = T.texture(noise, uv.mul(0.16)), cell = u.div(1.9).add(T.hash(id.add(500)).mul(0.8));
+      const joint = T.smoothstep(0.09, 0, T.min(f, f.oneMinus())).mul(T.smoothstep(0.36, 0.56, run.x)), hole = T.smoothstep(0.055, 0.035, T.vec2(T.fract(cell).sub(0.5).mul(1.9), f.sub(0.5).mul(0.82)).length()).mul(flat.oneMinus());
+      const bare = T.smoothstep(0.56, 0.62, spot.z.mul(0.7).add(spot.y.mul(0.3))), straw = T.texture(noise, uv.mul(T.vec2(0.9, 2.4))).y.sub(0.5).mul(0.7);
+      wall.mulAssign(joint.mul(0.26).oneMinus().mul(T.hash(id.add(300)).sub(0.5).mul(0.14).add(1)).mul(hole.mul(0.6).oneMinus()));
+      wall.assign(T.mix(wall, wall.mul(T.vec3(0.8, 0.74, 0.68)).mul(straw.add(1)), bare.mul(0.8)));
+    }
     wall.assign(T.mix(wall, wall.mul(T.vec3(0.62, 0.47, 0.36)), dirt));
     // telha de canudo: canais a descer e fiadas de 35 cm
     const tu = u.mul(5.2), tv = v.mul(4.6), id = T.hash(T.floor(tu).add(T.floor(tv).mul(57)).add(300)), wave = T.sin(tu.mul(6.283));

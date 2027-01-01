@@ -7,7 +7,7 @@ js = next((D / 'assets').glob('index-*.js')).read_text().replace('</script', '<\
 css = next((D / 'assets').glob('index-*.css')).read_text()
 res = {}
 for p in sorted(D.rglob('*')):
-    if p.is_file() and p.suffix in ('.ktx2', '.glb', '.svg', '.wasm') or p.name.startswith('basis_'):
+    if p.is_file() and p.suffix in ('.ktx2', '.glb', '.svg', '.webp', '.wasm') or p.name.startswith('basis_'):
         k = p.name if p.name.startswith('basis_') else p.relative_to(D).as_posix()
         res[k] = base64.b64encode(p.read_bytes()).decode()
 h = re.sub(r'<script type="module"[^>]*></script>', '', h)

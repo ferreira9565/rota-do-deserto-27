@@ -22,7 +22,7 @@ mkdirSync(out, { recursive: true });
     await pg.evaluate(() => __jogo.renderer.setAnimationLoop(null));
     const tap = (s) => pg.waitForSelector(s, { timeout: 60000 }).then(() => pg.evaluate((s) => document.querySelector(s).click(), s));
     await tap('#b-etapa');
-    await pg.selectOption('#s-etapa', ETAPA);
+    await tap(`[data-s="${ETAPA}"]`);
     await tap(`[data-v="${v}"]`);
     await tap('#b-ir');
     await pg.waitForSelector('.mapa', { timeout: 60000 });

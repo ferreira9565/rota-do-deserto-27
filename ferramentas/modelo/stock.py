@@ -98,8 +98,8 @@ for q, n in ((-1,'e'), (1,'d')):
     for k in range(5): box('corpo', RUB, (q*(.812 + k*.022), -.035, -.036), (.010, 1.12, .006), .002)
     for u in (.5,0,-.5): box('corpo', STEEL, (q*.70,u,-.055), (.26,.05,.02), .004)
     # palas
-    for c, y0 in ((WB - AR - .012, .06), (-WB - AR - .012, .10)):
-        bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=7, y_segments=7, size=.5); bm.transform(M.Translation((q*.80, c, y0 - .165)) @ M.Rotation(pi/2, 4, 'X') @ M.Diagonal((.27,.36,1,1)))
+    for c, y0, alt in ((WB - AR - .012, .06, .32), (-WB - AR - .012, .10, .23)):
+        bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=7, y_segments=7, size=.5); bm.transform(M.Translation((q*.80, c, y0 + .015 - alt/2)) @ M.Rotation(pi/2, 4, 'X') @ M.Diagonal((.25,alt,1,1)))
         for v in bm.verts: v.co.y -= .05*((y0 + .02 - v.co.z)/.36)**2 + .004*sin(v.co.x*45)
         add('corpo', modify(mesh(bm), ('SOLIDIFY', dict(thickness=.006))), RUB, 40)
     # espelho grande, preto, com braço

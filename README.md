@@ -41,16 +41,19 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Cavar, atascado | E | X |
 | Recuperar, com penalização | R | B |
 | Câmara | C | Y |
+| Roadbook em papel no ecrã | B | |
 | Voz do copiloto | V | |
 | Mudanças, com caixa manual | J e K | LB e RB |
 | Telemetria (Ultimate) | F2 | |
 | Pausa | P ou Esc | Start |
 
+O jogo abre na **oficina**: à esquerda o que podes fazer, à direita a ficha do veículo, em baixo os seis veículos. Arrasta para rodar o que está ao centro. As notas da ficha saem dos números do modelo físico.
+
 Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras, o arrastamento de movimento e a resolução dinâmica, e afinas a cor e o contraste e o tamanho das indicações. Com a resolução dinâmica ligada, se o computador não chegar aos 60 fps o jogo baixa primeiro a resolução e só depois a qualidade, e volta a subir quando há folga.
 
 As ajudas à condução (ABS, tração, estabilidade e caixa automática) ligam-se e desligam-se uma a uma, também nas Opções. Com todas desligadas tens a simulação completa. Com caixa manual, reparar e acertar passam para os cliques dos manípulos do comando.
 
-Em ecrãs táteis, o polegar esquerdo desliza no volante, que é contínuo, e o direito passa do gás para o travão sem levantar. Os botões de pressão, reparar e recuperar só aparecem quando servem. Tocar no roadbook acerta o conta-quilómetros.
+Em ecrãs táteis, o polegar esquerdo desliza no volante, que é contínuo, e o direito passa do gás para o travão sem levantar. Os botões de pressão, reparar e recuperar só aparecem quando servem. Tocar nos pictogramas da próxima nota acerta o conta-quilómetros.
 
 ## Como se lê o roadbook
 
@@ -82,7 +85,7 @@ src/
 tests/       física, etapas, veículos, rali e gravação
 ```
 
-O modelo físico, os alvos e as medições estão em `docs/fisica.md`; os gráficos em `docs/graficos.md`; o estado de partida em `docs/diagnostico.md`. Em Treino há uma pista de testes, e F2 mostra a telemetria. `ferramentas/capturas.cjs` repete as capturas de comparação.
+O modelo físico, os alvos e as medições estão em `docs/fisica.md`; os gráficos em `docs/graficos.md`; o estado de partida em `docs/diagnostico.md`. Em Treino há uma pista de testes, e F2 mostra a telemetria. `ferramentas/capturas.cjs` repete as capturas de comparação. `ferramentas/revisor.cjs` percorre todas as especiais e verifica luz, cor, indicações e condução; o agente `.claude/agents/revisor-etapas.md` julga as imagens contra uma ficha da paisagem real.
 
 Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do dia, tempestades) e `src/data/vehicles.ts` (massa, motor, suspensão, areia). Se mudares a geração de uma etapa, corre `npm test`: o tempo de referência `ref` tem de ficar a menos de 6 % do que o piloto automático faz, porque é dele que saem os tempos dos adversários.
 

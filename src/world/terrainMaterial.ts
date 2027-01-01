@@ -56,10 +56,15 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const lat = g.lane.x.toVar(), firm = soft.oneMinus().mul(T.smoothstep(0.1, 0.45, mark)).toVar();
     const wear = T.float(0).toVar(), dip = T.float(0).toVar();
     for (const [at, deep, turn] of [[0, 1, 0], [1.9, 0.6, 1], [-2.05, 0.5, 2]] as const) {
-      const c = lat.sub(at).add((turn ? mid.w : mid.y).sub(0.5).mul(turn === 2 ? -2.2 : 1.9)).add(wide.w.sub(0.5).mul(1.6)), u = c.abs().sub(0.86).div(0.3).toVar(), e = T.exp(u.mul(u).negate()).mul(deep).mul(T.smoothstep(0.2, 0.62, turn ? wide[turn === 1 ? 'x' : 'z'].mul(0.5).add(mid.z.mul(0.5)) : T.float(1))).toVar();
+      const c = lat.sub(at).add((turn ? mid.w : mid.y).sub(0.5).mul(turn === 2 ? -0.7 : 0.55)).add(wide.w.sub(0.5).mul(1.9)), u = c.abs().sub(0.86).div(0.3).toVar(), e = T.exp(u.mul(u).negate()).mul(deep).mul(T.smoothstep(0.14, 0.52, turn ? wide[turn === 1 ? 'x' : 'z'].mul(0.5).add(mid.z.mul(0.5)) : T.float(1))).toVar();
       wear.assign(wear.max(e));
-      dip.addAssign(e.mul(u).mul(T.sign(c)).mul(0.36));
+      dip.addAssign(e.mul(u).mul(T.sign(c)).mul(0.5));
     }
+    // riscos finos ao comprido, das rodas de quem já passou
+    const g0 = T.texture(noise, T.vec2(lat.mul(0.31).add(mid.y.mul(0.14)), wide.x.mul(0.9))).toVar(), g1 = T.texture(noise, T.vec2(lat.add(0.05).mul(0.31).add(mid.y.mul(0.14)), wide.x.mul(0.9)));
+    // aos bocados: nenhum sulco vai inteiro de uma ponta à outra
+    const groove = T.smoothstep(70, 18, dist).mul(firm).mul(T.smoothstep(0.4, 0.62, mid.x.mul(0.5).add(fine.y.mul(0.5)))).toVar();
+    dip.addAssign(g1.y.sub(g0.y).mul(groove).mul(1.35));
     wear.assign(wear.mul(firm).mul(fine.w.mul(0.5).add(0.75)).clamp(0, 1));
     // cordão: onde a pista acaba, com a largura a variar
     const rim = T.smoothstep(0.1, 0.38, mark).mul(T.smoothstep(0.92, 0.5, mark)).mul(soft.oneMinus()).mul(mid.x.mul(0.9).add(0.45)).clamp(0, 1).toVar();
@@ -158,7 +163,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const detail = T.mix(T.vec3(1), col.mul(4), T.mix(T.float(0.95), T.float(0.5), soft.max(hard.mul(0.7))));
     const c = tone.mul(detail).mul(shade).toVar();
     // trilhos: pó fino e claro batido pelos pneus; cascalho solto e bordas mais escuros e com mais contraste
-    c.mulAssign(T.float(1).add(wear.mul(0.42)).sub(stray.mul(0.24)).sub(rim.mul(0.2)));
+    c.mulAssign(T.float(1).add(wear.mul(0.36)).sub(stray.mul(0.28)).sub(rim.mul(0.34)).add(g0.y.sub(0.5).mul(groove).mul(0.35)));
     // terra remexida: mais escura e fresca no sulco, mais clara no rebordo
     c.mulAssign(T.float(1).sub(broken.mul(0.2)).add(rut.x.max(0).mul(2.2)));
     // junto à água e no leito dos ribeiros: escuro, liso e a brilhar
@@ -166,7 +171,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     c.mulAssign(T.mix(T.vec3(1), T.vec3(0.62, 0.57, 0.5), wet));
     n.xz.mulAssign(wet.mul(0.8).oneMinus());
     const cl = T.texture(noise, P.xz.mul(0.00021).add(uT.mul(T.vec2(0.0003, 0.00016)))).x;
-    c.mulAssign(T.float(1).sub(T.smoothstep(0.55, 0.68, cl).mul(uCloud).mul(0.4)));
+    c.mulAssign(T.float(1).sub(T.smoothstep(0.55, 0.68, cl).mul(uCloud).mul(0.5)));
     // brilhos de quartzo na areia fina
     const cell = T.floor(P.xz.mul(140)), sp = T.step(0.9975, T.hash(cell.x.add(cell.y.mul(7919))));
     return T.mat3(T.normalize(n), c, T.vec3(T.mix(T.mix(rough, 0.94, T.float(0.5)), T.float(0.3), T.smoothstep(0.6, 1, wet).mul(0.8)).sub(sp.mul(soft).mul(T.smoothstep(9, 2, dist)).mul(0.5)), T.mix(1, occ, 0.8).mul(rut.x.min(0).mul(2).add(1)), 0));

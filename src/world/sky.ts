@@ -102,6 +102,24 @@ export class Sky {
       const cover = T.smoothstep(0.66 - pal.clouds * 0.2, 0.92 - pal.clouds * 0.12, n).mul(T.smoothstep(0.03, 0.3, d.y)).mul(0.62);
       const cl = T.vec3(sunC.r, sunC.g, sunC.b).mul(T.float(0.13).add(s.pow(6).mul(0.16))).add(c.mul(0.45));
       c.assign(T.mix(c, cl, cover));
+      const clear = cover.oneMinus().toVar();
+      if (pal.heavy > 0) {
+        // nuvens baixas: base carregada e fria, bordos acesos do lado do sol
+        const q = d.xz.div(up.add(0.14)).mul(0.62).add(this.uT.mul(T.vec2(0.0021, 0.0011))), toSun = T.vec2(this.dir.x, this.dir.z).normalize();
+        const mass = (at: N) => {
+          const w = T.texture(noise, at.mul(0.05)).level(0).zw.sub(0.5).mul(0.16);
+          return T.texture(noise, at.mul(T.vec2(0.043, 0.071)).add(w)).level(0).x.mul(0.62).add(T.texture(noise, at.mul(0.19).add(w)).level(0).y.mul(0.26)).add(T.texture(noise, at.mul(0.63).add(w)).level(0).z.mul(0.12));
+        };
+        const lo = 0.66 - pal.heavy * 0.27, m0 = mass(q).toVar(), m1 = mass(q.add(toSun.mul(0.42)));
+        const body = T.smoothstep(lo, lo + 0.1, m0).mul(T.smoothstep(0.015, 0.1, d.y)).toVar(), thick = T.smoothstep(lo + 0.02, lo + 0.24, m0);
+        const rimLight = m0.sub(m1).mul(5).add(0.35).clamp(0, 1).mul(thick.mul(0.75).oneMinus());
+        const base = T.mix(c, T.vec3(T.luminance(c)), 0.45).mul(T.mix(T.float(0.62), T.float(0.24), thick));
+        const sunny = T.vec3(sunC.r, sunC.g, sunC.b).mul(rimLight.mul(T.float(0.075).add(s.pow(5).mul(0.16))));
+        c.assign(T.mix(c, base.add(sunny), body.mul(0.95)));
+        clear.mulAssign(body.mul(0.97).oneMinus());
+        // o azul entre nuvens escurece para cima, como num céu de tempo instável
+        c.mulAssign(T.mix(T.float(1), T.float(1 - pal.heavy * 0.34), T.smoothstep(0.05, 0.6, d.y)));
+      }
       if (!env) {
         // montanhas a dezenas de quilómetros, já quase da cor do ar
         if (pal.peaks > 0) {
@@ -109,7 +127,8 @@ export class Sky {
           for (let i = 0; i < 2; i++) {
             const q = a.mul(0.22 + i * 0.17).add(0.3 + i * 0.37);
             const r = T.abs(T.texture(noise, q).level(0).x.sub(0.5)).mul(2).oneMinus().mul(0.5).add(T.abs(T.texture(noise, q.mul(2.7)).level(0).y.sub(0.5)).mul(2).oneMinus().mul(0.3)).add(T.abs(T.texture(noise, q.mul(7.3)).level(0).z.sub(0.5)).mul(2).oneMinus().mul(0.13));
-            const top = r.sub(0.56).mul(pal.peaks * (0.13 - i * 0.045));
+            // o Alto Atlas é uma muralha contínua, e só existe do lado sul
+            const atlas = pal.snow && i === 0, top = r.sub(atlas ? 0.36 : 0.56).mul(pal.peaks * (0.13 - i * 0.045)).mul(atlas ? T.smoothstep(-0.25, 0.35, a.dot(T.vec2(0.3, 0.954))) : 1);
             const rock = T.vec3(ground.r, ground.g, ground.b).mul(sunC.r * 0.09).toVar();
             if (pal.snow && i === 0) {
               // Alto Atlas: neve acima de meia encosta, rasgada pelas arestas
@@ -117,11 +136,11 @@ export class Sky {
               rock.assign(T.mix(rock, T.vec3(sunC.r, sunC.g, sunC.b).mul(0.2), s));
             }
             const far = this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)));
-            c.assign(T.mix(c, T.mix(far, rock, T.float(i === 0 ? (pal.snow ? 0.42 : 0.13) : 0.26).mul(T.smoothstep(-0.004, 0.034, d.y))), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
+            c.assign(T.mix(c, T.mix(far, rock, T.float(i === 0 ? (pal.snow ? 0.46 : 0.24) : 0.4).mul(T.smoothstep(-0.004, 0.034, d.y))), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
           }
         }
         const disc = T.smoothstep(0.999955, 0.999975, s);
-        c.addAssign(T.vec3(sunC.r, sunC.g, sunC.b).mul(disc.mul(60).add(s.pow(900).mul(0.9))).mul(this.uStorm.oneMinus().pow(3)));
+        c.addAssign(T.vec3(sunC.r, sunC.g, sunC.b).mul(disc.mul(60).mul(clear.pow(2)).add(s.pow(2600).mul(0.7).add(s.pow(260).mul(0.05)).mul(clear.mul(0.85).add(0.15)))).mul(this.uStorm.oneMinus().pow(3)));
       }
       c.assign(T.mix(c, this.seaAir(this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)))), this.uMist.mul(T.smoothstep(0.16, 0, d.y)).mul(0.92)));
       c.assign(T.mix(c, this.uDusty.mul(d.y.mul(0.35).add(0.95)), this.uStorm.mul(T.smoothstep(0.35, 1.1, d.y).mul(0.4).oneMinus())));
@@ -154,7 +173,7 @@ export class Sky {
 
   /** Exposição de partida, calculada da luz da etapa. */
   get exposure() {
-    return 0.26 / ((this.power * this.dir.y / Math.PI + this.ambient.r) * 0.3);
+    return 0.2 / ((this.power * this.dir.y / Math.PI + this.ambient.r) * 0.3);
   }
 
   dispose() {

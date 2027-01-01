@@ -28,14 +28,14 @@ mkdirSync(out, { recursive: true });
     await pg.addInitScript((q) => localStorage.setItem('rd27.opcoes', JSON.stringify({ qualidade: q })), q);
     if (gpu) await pg.addInitScript(ecra);
     // em software, desenhar o menu enquanto se espera custa um minuto por ponto
-    if (cam !== 'bivouac') await pg.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+    if (cam !== 'bivouac') await pg.addInitScript(() => { window.__raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = () => 0; });
     await pg.goto(`http://127.0.0.1:${process.env.PORTA ?? 4173}/?auto&s=${s}${gpu ? '' : '&webgl'}`);
     await pg.waitForSelector('#b-etapa', { timeout: 60000 });
     // o menu não precisa de se desenhar enquanto se espera
-    if (cam !== 'bivouac') await pg.evaluate(() => __jogo.renderer.setAnimationLoop(null));
+    if (cam !== 'bivouac') await pg.evaluate(() => (__jogo.renderer.setAnimationLoop(null), window.__raf && (window.requestAnimationFrame = window.__raf)));
     const tap = (q) => pg.waitForSelector(q, { timeout: 60000 }).then(() => pg.evaluate((q) => document.querySelector(q).click(), q));
     await tap(cam === 'bivouac' ? '#b-rali' : '#b-etapa');
-    if (cam !== 'bivouac') await pg.selectOption('#s-etapa', etapa);
+    if (cam !== 'bivouac') await tap(`[data-s="${etapa}"]`);
     await tap('#b-ir');
     if (cam === 'bivouac') {
       for (let i = 0; i < 8 && !/Bivouac/.test(await pg.innerText('#folha h1')); i++) {
@@ -52,7 +52,7 @@ mkdirSync(out, { recursive: true });
     await tap('#b-ir');
     all[n] = await pg.evaluate(async ([seg, cam]) => {
       const { session: S, renderer: R, post: P } = __jogo, T = S.o.terrain;
-      R.setAnimationLoop(null);
+      (R.setAnimationLoop(null), window.__raf && (window.requestAnimationFrame = window.__raf));
       if (typeof cam === 'number') for (let i = 0; i < cam; i++) S.action('camera');
       S.setRunning(true);
       const dt = 1 / 30, c = S.rig.cam;

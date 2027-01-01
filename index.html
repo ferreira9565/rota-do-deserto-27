@@ -8,28 +8,21 @@
 </head>
 <body>
 <canvas id="cena"></canvas>
+<div id="baliza" hidden><small>Waypoint</small><b id="bal-d"></b><i id="bal-n"></i><u></u></div>
 <div id="hud" hidden>
-  <div id="volta"><span id="v-tempo">0:00,0</span><small id="v-info"></small>
-  </div>
+  <div id="prova"><b id="h-titulo">Rota do Deserto 27</b><em id="h-etapa"></em></div>
+  <div id="barra-etapa" aria-hidden="true"><div id="marcas"></div><i id="eu"></i><small id="marcas-n"></small></div>
   <div id="topo">
-    <div id="rumo"><canvas id="bussola" width="560" height="76"></canvas><b id="p-cap">000°</b></div>
+    <div id="rumo"><b id="p-dist">0 m</b>
+      <svg id="bussola" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48"/><g id="rosa"><path d="M50 4 60 24H40Z"/><text x="50" y="44">N</text><path class="risco" d="M50 88v8M4 50h8M88 50h8"/></g><path id="agulha-wp" style="display:none" d="M50 12 70 64 50 54 30 64Z"/></svg>
+      <b id="p-cap">C. 000°</b></div>
+    <canvas id="notas"></canvas>
     <div id="aviso" role="status"></div>
-    <div id="seta" hidden><svg id="seta-ico" viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 35 34 20 27 5 34Z"/></svg><span id="seta-txt"></span></div>
   </div>
+  <div id="tempo"><b id="v-tempo">00H 00' 00"</b><small id="v-info"></small><ol id="classif"></ol></div>
   <div id="grande"></div>
-  <div id="legenda" aria-live="polite"></div>
   <canvas id="roadbook"></canvas>
-  <div id="estado">
-    <div id="danos">
-      <div><span>Suspensão</span><i class="est" id="d-susp"><u></u></i></div>
-      <div><span>Motor</span><i class="est" id="d-motor"><u></u></i></div>
-      <div><span>Direção</span><i class="est" id="d-dir"><u></u></i></div>
-      <div><span>Pneus</span><i class="est" id="d-p0"><u></u></i><i class="est" id="d-p1"><u></u></i><i class="est" id="d-p2"><u></u></i><i class="est" id="d-p3"><u></u></i></div>
-      <div><span id="d-sup"></span><b id="d-temp" hidden>Motor quente</b></div>
-    </div>
-    <div id="chao"><b id="p-piso">Gravilha</b><span>Pneus <b id="p-pres">Média</b></span><span class="niveis"><s></s><s></s><s></s></span></div>
-  </div>
-  <div id="mostrador"><canvas id="contarot" width="420" height="420"></canvas><em id="p-mud">1</em><b id="p-vel">0</b><i>km/h</i></div>
+  <div id="fundo"><div id="legenda" aria-live="polite"></div><canvas id="painel" role="img" aria-label="Painel do carro"></canvas></div>
   <span id="zona" hidden></span>
   <div id="cavar" class="caixa" hidden>
     <strong>Atascado</strong>
@@ -57,7 +50,7 @@
   <div id="t-volante" aria-label="Volante: desliza o polegar"><svg viewBox="0 0 24 24"><path d="M15.5 4 6 12l9.5 8z"/></svg><i></i><svg viewBox="0 0 24 24"><path d="M8.5 4 18 12l-9.5 8z"/></svg></div>
   <div id="t-pedais"><button data-t="hand">Travão de mão</button><button data-t="brake">Travão</button><button data-t="gas">Gás</button></div>
 </div>
-<main id="menu"><div class="folha" id="folha"><h1>Rota do Deserto 27</h1><p class="sub">A preparar o terreno…</p></div></main>
+<main id="menu"><div id="m-topo"></div><div class="folha" id="folha"><h1>Rota do Deserto 27</h1></div><aside id="m-ficha"></aside><div id="m-faixa" role="group" aria-label="Veículo"></div></main>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 # Origem dos recursos
 
-Só entram recursos de domínio público ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt)) ou feitos para este jogo. Estão guardados no projeto: nada é descarregado de outros sites enquanto se joga.
+Só entram recursos de domínio público ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.pt)), a letra dos menus, de licença aberta, e o que foi feito para este jogo. Estão guardados no projeto: nada é descarregado de outros sites enquanto se joga.
 
 ## Fotografia e fotogrametria: Poly Haven, CC0
 
@@ -29,6 +29,10 @@ Só entram recursos de domínio público ([CC0 1.0](https://creativecommons.org/
 
 As texturas foram reduzidas, niveladas na cor e comprimidas em KTX2. Os modelos foram simplificados em vários níveis e comprimidos com Meshopt.
 
+## Letra: Saira, SIL Open Font License 1.1
+
+[Saira e Saira Semi Condensed](https://github.com/Omnibus-Type/Saira), de Omnibus-Type, nos menus. Ficheiros e licença em `src/ui/fontes/`.
+
 ## Feitos para este jogo
 
 | Recurso | Como |
@@ -36,6 +40,8 @@ As texturas foram reduzidas, niveladas na cor e comprimidas em KTX2. Os modelos 
 | `models/<classe>/vehicle.glb` (seis) | Desenhos originais, modelados por Python no Blender (`ferramentas/modelo/`) |
 | `models/vegetacao.glb` | Sobreiro, acácia, tamareira, esteva e moita, com folhas desenhadas de raiz, por Python no Blender (`ferramentas/vegetacao.py`). Só a casca é fotografia |
 | `texturas/po_a`, `po_b` | Nuvens de pó calculadas com luz de seis lados (`ferramentas/recursos.py`) |
+| `miniaturas/*.webp` | Os seis veículos, fotografados na oficina do jogo por `ferramentas/miniaturas.cjs` |
+| `etapas/*.webp` | Imagens do próprio jogo, uma por especial, tiradas por `ferramentas/revisor.cjs` |
 | `marcas/*.svg` | Marcas inventadas: Kharif, Nortada, Tamarix, Xistral, Penedal, Alísio Lubrificantes, Duna+ Energia, Rota 27 Pneus e Maré Alta Café |
 | Céu, sol e luz ambiente | Calculados no arranque por um modelo de atmosfera (`src/gfx/atmosphere.ts`). Não há HDRI |
 | Terreno, aldeias, mar e sons | Gerados por código |

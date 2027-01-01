@@ -8,7 +8,7 @@ export const RB_W = 720, RB_H = 860;
 const HEAD = 116, ROW = 248;
 
 type Line = [number, number][];
-interface Tulip { main: Line; side: Line[] }
+export interface Tulip { main: Line; side: Line[] }
 
 /** Desenho do cruzamento a partir da pista gerada: entrada em baixo, saída com seta. */
 export function makeTulip(track: Track, n: Note): Tulip {

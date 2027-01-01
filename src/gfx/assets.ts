@@ -30,6 +30,14 @@ export function assetUrl(path: string, type = ''): string {
   return URL.createObjectURL(new Blob([d], { type }));
 }
 
+const pictures = new Map<string, string>();
+/** Endereço de uma imagem da interface, sempre o mesmo. */
+export function pictureUrl(path: string): string {
+  let u = pictures.get(path);
+  if (!u) pictures.set(path, (u = assetUrl(path, 'image/webp')));
+  return u;
+}
+
 /** Junta texturas comprimidas iguais num só conjunto de camadas. */
 function stack(list: THREE.CompressedTexture[], color: boolean): THREE.Texture {
   const a = list[0], mips = a.mipmaps!.map((m, i) => {

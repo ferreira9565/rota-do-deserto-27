@@ -5,7 +5,7 @@ import { T, type N } from '../gfx/tsl';
 import { SEA, type StageTerrain } from './stageTerrain';
 
 /** Declive da praia: converte profundidade em distância à linha de água. */
-const SLOPE = 0.022;
+const SLOPE = 0.03;
 /** Distância entre ondas e faixa coberta pela malha com ondulação (m, para o largo). */
 const WAVE = 38, NEAR = 400;
 
@@ -36,7 +36,7 @@ export class Water {
     const mat = this.surf(), cos = Math.cos(sea.yaw), sin = Math.sin(sea.yaw), len = sea.length + 700;
     // eixo local x = afastamento lateral (terra para o lado positivo), z = ao longo da costa
     const at = (x: number, z: number): [number, number] => [sea.x + x * cos + z * sin, sea.z - x * sin + z * cos];
-    const nx = 134, nz = Math.ceil(len / 12), x1 = 1620 - 62, pos = new Float32Array((nx + 1) * (nz + 1) * 3), shore = new Float32Array((nx + 1) * (nz + 1)), along = new Float32Array(shore.length), idx: number[] = [];
+    const nx = 134, nz = Math.ceil(len / 12), x1 = 1620 + 4, pos = new Float32Array((nx + 1) * (nz + 1) * 3), shore = new Float32Array((nx + 1) * (nz + 1)), along = new Float32Array(shore.length), idx: number[] = [];
     for (let j = 0; j <= nz; j++) {
       const z = (j / nz - 0.5) * len;
       for (let i = 0; i <= nx; i++) {

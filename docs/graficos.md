@@ -160,17 +160,27 @@ O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: c�
 - **Revelação:** negros fundos, contraste forte, cor viva mas contida, cantos um pouco escuros, nitidez e grão de sensor. O cursor **Cor e contraste**, nas Opções, vai de quase neutro a muito vivo.
 - **Brilhos:** o pó fino deixou de tapar o verniz, que ficou mais polido; as cores escuras passaram a metalizadas; jantes, metais, faróis e vidros refletem mais. O reflexo ganhou linha de horizonte e manchas de chão, que é o que dá desenho à chapa.
 - **Carro sujo desde a partida**, mais nas embaladeiras, atrás das rodas e na traseira.
-- **Indicações:** saíram as caixas brancas. A navegação está em cima (rumo ao centro, roadbook à direita) e o estado do carro todo junto, em baixo à direita: conta-rotações, mudança, velocidade, piso, pneus e danos, estes só acima de 12 %. O tamanho segue o do ecrã, e em ecrãs muito largos tudo se aproxima do centro.
+- **Luz de princípio e fim de dia:** o rumo do sol continua a ser o da etapa, mas a altura fica entre 14° e 22°. Nuvens baixas com base carregada e bordos acesos, mais no Algarve e no Rekkam, poucas no deserto.
+- **Erva que fecha os campos** (`src/world/meadow.ts`): molhos de lâminas semeados aos poucos em volta da câmara, a ondular ao vento e a acender em contraluz. Só onde existe mesmo: Algarve, estepe de alfa do Rekkam e planície de Marraquexe. No Saara há tufos ralos.
+- **Afloramentos:** penedos grandes encostados uns aos outros, com colisão e sempre afastados da pista.
+- **Lama:** salpicos de bordo vivo em baixo, atrás e à volta das rodas.
+- **Indicações:** refeitas à maneira da transmissão de uma prova. Em cima ao centro, distância à próxima nota, bússola e rumo; por baixo, as duas notas seguintes em pictogramas. À esquerda, a barra da etapa com os waypoints. À direita, tempo e classificação ao ritmo atual. Em baixo ao centro, o painel do carro: distâncias, velocidade, mudança, rotação, travão e gás, avarias, temperatura e pneus. Uma baliza marca o waypoint na paisagem, com a mesma regra de distância da antiga seta. O roadbook em papel continua no interior dos carros, e no ecrã com a tecla B ou nas Opções. O tamanho segue o do ecrã, e em ecrãs muito largos tudo se aproxima do centro.
+- **Menus:** o jogo abre numa oficina em 3D (`src/game/garage.ts`), com cena e luz próprias: lâmpadas de teto, portão aberto para as dunas, pneus, ferramenta e marcas no chão. O veículo escolhido fica ao centro e roda ao arrastar. Lista à esquerda, ficha à direita, faixa de veículos em baixo e, no cabeçalho, o rali em curso com posição e tempo. O bivouac passa-se na mesma oficina, com o carro tão sujo quanto gasto. O arranque deixou de preparar uma etapa só para servir de fundo.
+- **Revisor:** `ferramentas/revisor.cjs` tira duas imagens por especial e reprova as que saem dos limites de luz, cor, triângulos ou arrumação das indicações. O limite de saturação, 0,62, é o valor mais alto medido nas imagens de referência. O juízo sobre a paisagem é de um agente à parte, `.claude/agents/revisor-etapas.md`.
 - **Comandos no ecrã:** volante contínuo à esquerda, pedais e travão de mão à direita, pausa e câmara no canto. Pressão, reparar e recuperar só aparecem quando servem.
 - **Danos à vista:** a chapa amolga do lado da pancada. Capô, portas e guarda-lamas ganham folga, abanam e caem na pista. Com o motor castigado sai vapor e depois fumo.
 
 ## Os cinco piores defeitos encontrados, e a correção
 
-1. **O pó apagava o arrasto do que estava por trás.** O three não mistura os canais auxiliares por omissão, e cada nuvem, mesmo transparente, escrevia por cima. Agora mistura-se com a opacidade do pó.
-2. **O pó escondia o carro.** A zona limpa passou a acompanhar a distância da câmara, que no camião é maior.
-3. **Chapa amolgada com ar de papel de alumínio.** As dobras ficaram mais largas e a luz menos facetada.
-4. **Imagem escura, com os cantos fechados.** Subiu a exposição e os cantos perderam mais de metade do efeito.
-5. **No telemóvel, o conta-rotações tapava o carro** e, ao alto, os botões tapavam o roadbook.
+O primeiro apareceu ao fazer a ferramenta; os outros quatro são do revisor independente, que abriu as 26 imagens das 13 especiais.
+
+1. **As capturas não mostravam o que se vê a jogar.** A ferramenta parava o relógio do browser e o fotómetro nunca media: as etapas do Saara saíam claras e lavadas. Corrigido na ferramenta. As imagens "antes" desta fase foram feitas com essa falha.
+2. **Palas a tapar as rodas de trás, da cor do chão.** Pareciam caixas. Encurtadas no Xistral e no Kharif, e a borracha segura menos pó. A lama deixou de ter bordo recortado.
+3. **Baliza fora do sítio.** Para não tapar as notas, descia e assentava no carro. Agora o pé fica sempre no waypoint e é a haste que encurta.
+4. **Pista com aspeto de veio de madeira.** Os riscos eram contínuos, fortes e em ziguezague. Ficaram mais fracos, aos bocados e com curvas largas.
+5. **Etapas do Saara todas iguais, e uma Plage Blanche sem mar à vista.** Cada etapa da 7 à 11 tem agora chão, pedra, nuvens e ar próprios, e a claridade é pedida por região. Na 11, a linha de água acompanha a pista a uns 40 m e a falésia fica do outro lado.
+
+Também corrigido, da mesma revisão: palmeiras no Rekkam, estevas em flor em janeiro, sol desenhado por cima das nuvens, pedrinhas claras no céu, folhas negras em contraluz, casas de taipa lisas e cor de laranja, neve fora do Alto Atlas, terra de Marraquexe demasiado vermelha e números colados na barra da etapa.
 
 ## Desempenho
 

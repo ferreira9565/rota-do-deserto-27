@@ -200,9 +200,9 @@ for q in (-1, 1):
     tube('corpo', PLAST, [(q*.80,.80,-.10),(q*.94,.70,-.115),(q*.955,0,-.118),(q*.94,-.70,-.115),(q*.80,-.80,-.10)], .026, 12, .08)
     for u in (.5, 0, -.5): cyl('corpo', PLAST, (q*.74,u,-.10), (q*.95,u,-.117), .014, 8)
     # palas
-    for u, yy in ((WB - AR - .035, .03), (-WB - AR - .02, .16)):
+    for u, yy, alt in ((WB - AR - .035, .03, .30), (-WB - AR - .02, .16, .21)):   # curtas atrás, para se ver o pneu
         bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=6, y_segments=6, size=.5)
-        bm.transform(M.Translation((q*.965, u, yy - .15)) @ M.Rotation(pi/2, 4, 'X') @ M.Diagonal((.33,.34,1,1)))
+        bm.transform(M.Translation((q*.965, u, yy + .02 - alt/2)) @ M.Rotation(pi/2, 4, 'X') @ M.Diagonal((.31,alt,1,1)))
         for v in bm.verts: v.co.y -= .05 * ((yy + .03 - v.co.z) / .36)**2 + .006*sin(v.co.x*40)
         add('corpo', modify(mesh(bm), ('SOLIDIFY', dict(thickness=.006))), RUB, 40)
     # limpa-vidros

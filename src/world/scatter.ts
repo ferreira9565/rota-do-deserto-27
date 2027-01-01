@@ -95,7 +95,7 @@ export class Scatter {
     // as fotografias já trazem a cor da rocha: a região só lhe muda o tom
     const ref = new THREE.Color('#8f7862');
     this.rockTint = new THREE.Color(this.stone.r / ref.r, this.stone.g / ref.g, this.stone.b / ref.b).lerp(new THREE.Color(1, 1, 1), 0.3);
-    const veg = new MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
+    const veg = new MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.9, metalness: 0, specularIntensity: 0.12 });
     this.sway(veg, 0.16);
     const photo = (n: string) => {
       const { g, m } = baked(assets.props, n);
@@ -165,14 +165,16 @@ export class Scatter {
   private leaves(map: THREE.Texture, sway: number): MeshStandardNodeMaterial {
     const m = new MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.72, metalness: 0, alphaTest: 0.42, specularIntensity: 0.22 });
     const t = T.texture(map).bias(-0.8), px = T.uv().mul((map.image as { width: number }).width), lod = T.log2(T.max(T.length(T.dFdx(px)), T.length(T.dFdy(px))).max(1));
-    m.colorNode = T.vec4(T.mix(T.vec3(T.luminance(t.rgb)), t.rgb, 1.12).mul(T.vec3(0.74, 0.7, 0.6)), 1);
+    // em janeiro as estevas não têm flor: o branco das pétalas passa a folha
+    const petal = T.smoothstep(0.3, 0.5, T.min(t.r, T.min(t.g, t.b))), leaf = T.mix(t.rgb, T.vec3(0.11, 0.14, 0.06), petal);
+    m.colorNode = T.vec4(T.mix(T.vec3(T.luminance(leaf)), leaf, 1.12).mul(T.vec3(0.74, 0.7, 0.6)), 1);
     m.opacityNode = t.a.mul(lod.mul(0.07).add(1));
     // a normal da copa nunca fica de costas para a câmara: senão o reflexo rasante branqueia as folhas
     const n = T.normalize(T.normalViewGeometry), v = T.positionViewDirection;
     m.normalNode = T.normalize(n.add(v.mul(T.float(0.25).sub(n.dot(v)).max(0))));
     // sombra com o mesmo recorte, lida sempre com detalhe
     m.maskShadowNode = T.texture(map).level(1).a.greaterThan(0.42);
-    m.emissiveNode = t.rgb.mul(T.vertexColor().rgb).mul(T.vec3(1.15, 1.2, 0.5)).mul(T.dot(T.normalize(T.positionWorld.sub(T.cameraPosition)), this.uSun).max(0).pow(3)).mul(this.uBack);
+    m.emissiveNode = t.rgb.mul(T.vertexColor().rgb).mul(T.vec3(1.15, 1.2, 0.5)).mul(T.dot(T.normalize(T.positionWorld.sub(T.cameraPosition)), this.uSun).max(0).pow(3).add(0.07)).mul(this.uBack);
     if (sway) this.sway(m, sway);
     return m;
   }

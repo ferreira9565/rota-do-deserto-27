@@ -20,6 +20,10 @@ export const screenLevel = T.uniform(1);
 export class Post {
   motion = true;
   exposure = 1;
+  /** Claridade pretendida para a região: a hamada clara fica mais clara do que o reg negro. */
+  light = 1;
+  /** Quanto a revelação aquece e satura, 0 a 1: menos onde o chão já é quase cor de palha. */
+  readonly uWarm: N = T.uniform(1);
   private pipe: RenderPipeline | null = null;
   private built = '';
   private scene: THREE.Scene | null = null;
@@ -79,7 +83,7 @@ export class Post {
         c = motionBlur(taa.getTextureNode ? taa.getTextureNode() : taa, v.mul(T.min(T.float(0.035).div(v.length().max(1e-5)), 1)), T.int(8));
       }
     }
-    const glow: N = bloom((high ? c : col) as never, 0.13, 0.6, 1.7);
+    const glow: N = bloom((high ? c : col) as never, 0.17, 0.72, 1.5);
     this.free.push(() => glow.dispose(), () => sp.dispose());
     const hdr = T.max(c.rgb.add(glow.rgb), 0).mul(this.uExp).mul(1.14);
     // revelação: negros fundos, contraste forte e cores vivas; a curva AgX sozinha sai lavada
@@ -90,9 +94,9 @@ export class Post {
       o.assign(T.mix(o, o.mul(o).mul(T.float(3).sub(o.mul(2))), T.mix(T.float(0.5), T.float(1.3), v)).clamp(0, 1));
       // satura mais o que está baço do que o que já tem cor, para nada ficar fluorescente
       const l = T.luminance(o).toVar(), has = T.max(o.r, T.max(o.g, o.b)).sub(T.min(o.r, T.min(o.g, o.b)));
-      const more = T.mix(T.float(-0.12), T.float(0.6), v).mul(T.mix(T.float(1), T.float(0.45), has.mul(1.4).clamp(0, 1)));
+      const more = T.mix(T.float(-0.12), T.float(0.6), v).mul(this.uWarm).mul(T.mix(T.float(1), T.float(0.45), has.mul(1.4).clamp(0, 1)));
       o.assign(T.mix(T.vec3(l), o, more.add(1)).max(0));
-      o.mulAssign(T.mix(T.vec3(0.97, 1.0, 1.05), T.vec3(1.03, 1.0, 0.965), T.smoothstep(0.08, 0.7, l)));
+      o.mulAssign(T.mix(T.vec3(1), T.mix(T.vec3(0.94, 0.99, 1.08), T.vec3(1.045, 1.0, 0.94), T.smoothstep(0.08, 0.7, l)), this.uWarm));
       // a objetiva escurece nos cantos
       const q = T.screenUV.sub(0.5).mul(T.vec2(1.05, 0.9));
       return o.mul(T.float(1).sub(T.smoothstep(0.1, 0.62, q.dot(q).mul(1.35)).mul(this.uLens).mul(0.2))).clamp(0, 1);
@@ -129,8 +133,10 @@ export class Post {
     this.exposure = exposure;
   }
 
-  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, dt: number, interior = false) {
+  /** `fixed`: exposição certa, para cenas de luz constante. */
+  render(scene: THREE.Scene, cam: THREE.PerspectiveCamera, dt: number, interior = false, fixed?: number) {
     const { r } = this;
+    if (fixed) this.exposure = fixed;
     trackCamera(cam);
     r.info.autoReset = false;
     r.info.reset();
@@ -149,7 +155,7 @@ export class Post {
       this.uExp.value = this.exposure;
       this.uGrain.value = (this.uGrain.value + 137.31) % 4001;
       this.pipe!.render();
-      this.meter.measure(r, this.beauty!, dt, interior, (e) => (this.exposure = e));
+      if (!fixed) this.meter.measure(r, this.beauty!, dt, interior, this.light, (e) => (this.exposure = e));
     }
     this.stats.tris = r.info.render.triangles;
     this.stats.calls = r.info.render.drawCalls;
@@ -183,7 +189,7 @@ class Meter {
     this.wait = 0;
   }
 
-  measure(r: WebGPURenderer, tex: THREE.Texture, dt: number, interior: boolean, set: (e: number) => void) {
+  measure(r: WebGPURenderer, tex: THREE.Texture, dt: number, interior: boolean, light: number, set: (e: number) => void) {
     this.now += (this.want - this.now) * (1 - Math.exp(-dt * 1.6));
     set(this.now);
     if (this.busy || --this.wait > 0) return;
@@ -206,8 +212,8 @@ class Meter {
             w += k;
           }
         // só compensa parte da diferença: a sombra continua escura e a areia continua clara
-        const l = 2 ** (s / w), key = interior ? 0.22 : 0.31;
-        this.want = this.base * Math.min(1.7, Math.max(0.55, (key / l) ** 0.8 / this.base));
+        const l = 2 ** (s / w), key = (interior ? 0.15 : 0.165) * light;
+        this.want = this.base * Math.min(1.7, Math.max(0.45, (key / l) ** 0.8 / this.base));
       })
       .catch(() => undefined)
       .finally(() => (this.busy = false));

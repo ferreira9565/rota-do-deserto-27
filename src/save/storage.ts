@@ -15,6 +15,8 @@ export interface Options {
   cor: number;
   /** Tamanho das indicações no ecrã, 1 = automático. */
   painel: number;
+  /** Roadbook em papel no ecrã, além dos pictogramas. */
+  papel: boolean;
   /** Arrasto de movimento. */
   arrasto: boolean;
   /** Ajudas à condução, cada uma por si. */
@@ -28,7 +30,7 @@ export interface Options {
   /** 0 baixa, 1 média, 2 alta. */
   qualidade: Quality;
 }
-export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true, arrasto: true, abs: true, tracao: true, estabilidade: true, caixa: true, vibracao: true, dinamica: true, cor: 0.5, painel: 1, qualidade: 2 };
+export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true, arrasto: true, papel: false, abs: true, tracao: true, estabilidade: true, caixa: true, vibracao: true, dinamica: true, cor: 0.5, painel: 1, qualidade: 2 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const RALLY = 'rd27.rali', OPTIONS = 'rd27.opcoes', BEST = 'rd27.recorde.';
@@ -88,7 +90,7 @@ export class Save {
     const o = (this.read(OPTIONS) ?? {}) as Partial<Options>, d = { ...DEFAULTS };
     if (o.level && o.level in DIFFICULTIES) d.level = o.level;
     if (VEHICLES.some((v) => v.id === o.cat)) d.cat = o.cat!;
-    for (const k of ['voz', 'sombras', 'arrasto', 'abs', 'tracao', 'estabilidade', 'caixa', 'vibracao', 'dinamica'] as const) if (typeof o[k] === 'boolean') d[k] = o[k];
+    for (const k of ['voz', 'sombras', 'arrasto', 'abs', 'tracao', 'estabilidade', 'caixa', 'vibracao', 'dinamica', 'papel'] as const) if (typeof o[k] === 'boolean') d[k] = o[k];
     if (o.qualidade === 0 || o.qualidade === 1 || o.qualidade === 2) d.qualidade = o.qualidade;
     if (typeof o.painel === 'number' && o.painel >= 0.8 && o.painel <= 1.3) d.painel = o.painel;
     for (const k of ['som', 'vozVolume', 'cor'] as const) if (typeof o[k] === 'number' && o[k] >= 0 && o[k] <= 1) d[k] = o[k];

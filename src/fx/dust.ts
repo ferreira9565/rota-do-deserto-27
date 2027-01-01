@@ -67,14 +67,14 @@ export class Dust {
       const lit = vB.rgb.mul(this.uLight.mul(six.mul(1.25).add(0.03).add(rim)).add(this.uSky.mul(sky).mul(3)));
       const rock = vB.rgb.mul(0.6).mul(this.uLight.mul(S.dot(T.normalize(T.vec3(vq, 0.7))).max(0).mul(1.1).add(0.1)).add(T.vec3(T.luminance(this.uSky)).mul(1.4)));
       // a opacidade vem da densidade: orla esfiapada, miolo cheio
-      let o: N = T.smoothstep(0.06, 0.85, a.a).mul(vB.w).mul(T.smoothstep(1, 0.5, round.sqrt()));
+      let o: N = T.smoothstep(0.1, 1, a.a).mul(vB.w).mul(T.smoothstep(1, 0.08, round.sqrt())).mul(1.35).min(1);
       if (soft) {
         const behind = T.perspectiveDepthToViewZ(T.viewportDepthTexture(T.screenUV).r, T.cameraNear, T.cameraFar);
         o = o.mul(T.smoothstep(0, 1, vz.sub(behind).div(size.mul(0.45).add(0.05))));
       }
       // junto à câmara desfaz-se, para não tapar o carro
       o = o.mul(T.smoothstep(this.uClear.mul(0.25), this.uClear, vz.negate()));
-      return T.vec4(T.mix(lit, rock, pebble), T.mix(o, T.step(round, T.sin(T.atan(vq.y, vq.x).mul(3).add(vC.x.mul(7))).mul(0.16).add(T.sin(T.atan(vq.y, vq.x).mul(2).add(vC.x.mul(3))).mul(0.14)).add(0.5)), pebble));
+      return T.vec4(T.mix(lit, rock, pebble), T.mix(o, T.smoothstep(this.uClear.mul(0.35), this.uClear.mul(0.9), vz.negate()).mul(T.step(round, T.sin(T.atan(vq.y, vq.x).mul(3).add(vC.x.mul(7))).mul(0.16).add(T.sin(T.atan(vq.y, vq.x).mul(2).add(vC.x.mul(3))).mul(0.14)).add(0.5))), pebble));
     })().toVar('po');
     m.colorNode = frag;
     m.mrtNode = dustMrt(A.xyz, frag.a);

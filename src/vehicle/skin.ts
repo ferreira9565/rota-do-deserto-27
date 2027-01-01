@@ -262,6 +262,8 @@ export class Skin {
     for (const p of this.parts.get(n) ?? []) to.add(new THREE.Mesh(p.geometry, screenMaterial(tex)));
   }
 
+  /** Salpicos da última chamada a `film`: a lama fresca é mais escura do que o pó. */
+  private mud: N = null;
   /** Pó acumulado: em baixo, atrás das rodas e no que está virado para cima. */
   private film(amount: N): N {
     const P: N = T.positionGeometry, n = T.normalGeometry, tx = noiseTexture();
@@ -269,8 +271,12 @@ export class Skin {
     const f = T.texture(tx, P.zy.add(P.x).mul(1.9)).y;
     const { frontZ, rearZ, body: { rear: tail }, wheelRadius } = this.spec, s = wheelRadius / 0.47, y = P.y.div(s);
     const low = T.smoothstep(0.75, -0.1, y), wake = T.smoothstep(0.95, 0.1, T.min(P.z.sub(frontZ).abs(), P.z.sub(rearZ).abs()).div(s).sub(0.45)).mul(T.smoothstep(0.9, 0, y)), rear = T.smoothstep(tail - 0.4, tail, P.z);
+    // lama e terra projetadas: salpicos de bordo vivo, mais juntos em baixo, atrás e à volta das rodas
+    const sp = T.texture(tx, P.zy.add(T.vec2(P.x.mul(0.6), 0)).mul(1.15)).z.mul(0.5).add(T.texture(tx, P.zy.add(T.vec2(P.x, P.x.mul(0.4))).mul(4.3)).x.mul(0.5)), near = low.mul(0.5).add(wake.mul(0.62)).add(rear.mul(0.3)).clamp(0, 1);
+    const splat = T.smoothstep(0, 0.2, sp.sub(T.float(0.84).sub(near.mul(0.3)))).mul(T.abs(n.y).mul(0.8).oneMinus()).mul(T.smoothstep(0.08, 0.24, this.uDirt)).mul(0.88);
+    this.mud = splat;
     const k = low.mul(0.72).add(wake.mul(0.5)).add(rear.mul(0.62)).add(n.y.max(0).mul(0.42)).add(0.14);
-    return this.uDirt.mul(k).mul(a.mul(0.7).add(f.mul(0.3)).add(0.5)).mul(amount).clamp(0, 0.9);
+    return this.uDirt.mul(k).mul(a.mul(0.7).add(f.mul(0.3)).add(0.5)).mul(amount).max(splat.mul(T.float(amount).min(1))).clamp(0, 0.9);
   }
 
   material(name: Kind): THREE.Material {
@@ -327,7 +333,7 @@ export class Skin {
     }
     const wear = (base: N, rough: N, metal: N, coat: N, much: N, tone: N, grain: N) => {
       const g = this.film(much).toVar();
-      m.colorNode = T.mix(base.mul(grain.mul(tone).add(1)), this.uDirtCol, g).mul(ao.mul(0.55).add(0.45));
+      m.colorNode = T.mix(base.mul(grain.mul(tone).add(1)), this.uDirtCol.mul(this.mud.mul(0.55).oneMinus()), g).mul(ao.mul(0.55).add(0.45));
       m.roughnessNode = T.mix(rough.add(grain.mul(0.12)), 0.95, g).clamp(0.03, 1);
       m.metalnessNode = metal.mul(g.oneMinus());
       // pó fino não tapa o verniz: só onde a camada é grossa é que o brilho se perde
@@ -357,7 +363,7 @@ export class Skin {
     const L = this.livery, own: Record<string, string> = { anel: L.accent, mola_cor: L.accent, laranja: this.spec.id === 'stock' ? '#e07a1a' : L.accent, fato: L.trim, capacete: L.base, ...OWN[this.spec.id] };
     const k = T.attribute('aMat', 'float').add(0.5).toInt().toVar();
     const cols = T.uniformArray(SIMPLE.map((n) => { const c = new THREE.Color(own[n] ?? LOOK[n][0]); return new THREE.Vector4(c.r, c.g, c.b, CLOTH.has(n) ? 0.5 : 0.18); }), 'vec4').element(k).toVar();
-    const props = T.uniformArray(SIMPLE.map((n) => new THREE.Vector4(LOOK[n][1], LOOK[n][2], LOOK[n][3] ?? 0, CLOTH.has(n) ? 0.15 : n === 'borracha' ? 1.25 : n === 'espelho' ? 0.1 : 1.1)), 'vec4').element(k).toVar();
+    const props = T.uniformArray(SIMPLE.map((n) => new THREE.Vector4(LOOK[n][1], LOOK[n][2], LOOK[n][3] ?? 0, CLOTH.has(n) ? 0.15 : n === 'borracha' ? 0.55 : n === 'espelho' ? 0.1 : 1.1)), 'vec4').element(k).toVar();
     wear(cols.rgb, props.x, props.y, props.z, props.w, cols.w, speck);
     const is = (n: string) => T.select(k.equal(SIMPLE.indexOf(n)), 1, 0);
     m.emissiveNode = T.vec3(1, 0.95, 0.84).mul(is('farol').mul(1.4).add(is('otica').mul(0.16)))
