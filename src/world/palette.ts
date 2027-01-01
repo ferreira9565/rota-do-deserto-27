@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Region, StageData } from '../data/stages';
+import type { TreeKind } from './terrain';
 
 /** Cores e luz de uma região. */
 export interface Palette {
@@ -20,6 +21,27 @@ export interface Palette {
   /** Poeira no ar (1 = dia normal de deserto) e alcance da vista em metros. */
   dustiness: number;
   visibility: number;
+  /** As cinco camadas de chão, por número de `texturas/cor*.ktx2`: gravilha, pedra, areia dura, areia fina, pista. */
+  layers: number[];
+  /** Cor própria de uma camada (por exemplo, erva seca no Algarve); o resto usa a cor do chão. */
+  layerTint?: { layer: number; color: string; amount: number };
+  /** Estratos da rocha nas encostas, 0 a 1. */
+  strata: number;
+  /** Neve nas montanhas ao longe. */
+  snow?: boolean;
+  flora: Flora;
+}
+
+/** Vegetação e pedra solta de uma região: quantas plantas por célula de 32 m. */
+export interface Flora {
+  tree: TreeKind | null;
+  esteva: number;
+  moita: number;
+  moitaTint: string;
+  /** Multiplicadores da erva, dos matos secos e das pedras. */
+  grass: number;
+  dry: number;
+  stones: number;
 }
 
 export const TRAINING_PALETTE: Palette = {
@@ -37,37 +59,58 @@ export const TRAINING_PALETTE: Palette = {
   peaks: 0.5,
   dustiness: 1,
   visibility: 5200,
+  layers: [0, 1, 2, 3, 4],
+  strata: 0.5,
+  flora: { tree: null, esteva: 0, moita: 0.3, moitaTint: '#b9ae86', grass: 1, dry: 1, stones: 1 },
 };
 
 const T = TRAINING_PALETTE;
 /** Uma paleta por região; o rumo e a altura do sol vêm da etapa. */
 export const REGIONS: Record<Region, Palette> = {
+  // barro vermelho, erva seca do inverno, sobreiros e estevas
   algarve: {
-    ...T, ground: ['#a4643f', '#9a8a72', '#b4764a', '#b87a4c', '#b87a4c', '#5b7f7c'], groundAlt: ['#7d7c42', '#7f7a5c', '#8b8248', '#a06a42', '#a06a42', '#4a6f70'],
-    mark: '#c08258', slope: '#7b4a31', 
-    dust: '#c58c66', grass: '#7f8a3c', bush: '#4d6a2e', stone: '#a79a85', clouds: 0.75, peaks: 0.55, dustiness: 0.35, visibility: 9000,
+    ...T, ground: ['#98583c', '#95795a', '#a8633c', '#b06c42', '#b06c42', '#8a5c38'], groundAlt: ['#85472f', '#7e6444', '#915a38', '#9c6039', '#9c6039', '#75502f'],
+    mark: '#b9744c', slope: '#7d452c',
+    dust: '#c58c66', grass: '#9a9148', bush: '#4d6a2e', stone: '#a79a85', clouds: 0.75, peaks: 0.5, dustiness: 0.35, visibility: 9000,
+    layers: [5, 1, 10, 3, 8], layerTint: { layer: 2, color: '#7f7a3f', amount: 0.85 }, strata: 0.15,
+    flora: { tree: 'sobreiro', esteva: 9, moita: 4, moitaTint: '#a9b07c', grass: 2.4, dry: 0.5, stones: 0.6 },
   },
+  // planalto de pedra escura, quase sem areia
   rekkam: {
-    ...T, ground: ['#948b7e', '#7d776f', '#a89a83', '#b5a282', '#b5a282', '#6b8286'], groundAlt: ['#7f786e', '#67625c', '#968a76', '#a39276', '#a39276', '#5d7478'],
-    mark: '#aea18c', slope: '#5e5954', 
-    dust: '#bdb09b', grass: '#8f8a5c', bush: '#6a6c48', stone: '#857d73', clouds: 0.6, peaks: 0.85, dustiness: 0.5, visibility: 8000,
+    ...T, ground: ['#6f675d', '#4f4a46', '#8f8370', '#a3937a', '#a3937a', '#4d463f'], groundAlt: ['#5c554d', '#3f3b39', '#7d7263', '#918269', '#918269', '#443e39'],
+    mark: '#a2927b', slope: '#4b4542',
+    dust: '#b3a48d', grass: '#a59a62', bush: '#6a6c48', stone: '#5c5651', clouds: 0.6, peaks: 0.85, dustiness: 0.5, visibility: 8000,
+    layers: [6, 7, 2, 3, 0], strata: 0.45,
+    flora: { tree: null, esteva: 0, moita: 1.2, moitaTint: '#a8a283', grass: 1.5, dry: 1, stones: 2.2 },
   },
+  // dunas alaranjadas sobre o reg negro
   merzouga: {
-    ...T, ground: ['#7f6a5b', '#5f544e', '#cf9058', '#df8c42', '#dc7c33', '#5d7f82'], groundAlt: ['#695749', '#4b4340', '#bd7f4b', '#e89c52', '#c9642a', '#5d7f82'],
-    mark: '#c79c70', dust: '#dda066', grass: '#9b8f4a', bush: '#6f7038', stone: '#5a4c44', clouds: 0.3, peaks: 0.55,
+    ...T, ground: ['#6e5646', '#4a403b', '#c77f45', '#e08a3c', '#df7c2f', '#5a4536'], groundAlt: ['#594539', '#3a3330', '#b56f3a', '#ea9a4c', '#cb6425', '#4c3a2e'],
+    mark: '#c08a58', slope: '#6b4636', dust: '#dd9a5a', grass: '#9b8f4a', bush: '#6f7038', stone: '#4c413b', clouds: 0.3, peaks: 0.55,
+    layers: [6, 1, 2, 3, 4], strata: 0.9,
+    flora: { tree: 'acacia', esteva: 0, moita: 0.5, moitaTint: '#b3a877', grass: 1, dry: 1, stones: 1.5 },
   },
+  // vale do Drâa e Erg Chegaga: bege rosado, serras castanhas
   chegaga: {
-    ...T, ground: ['#8d7a66', '#6d6056', '#b3926d', '#c09a70', '#c29a6e', '#5d7f82'], groundAlt: ['#7b6a5a', '#574d45', '#a38465', '#cba67c', '#b48a60', '#5d7f82'],
+    ...T, ground: ['#8d7a66', '#6d6056', '#b3926d', '#c09a70', '#c29a6e', '#5f4f41'], groundAlt: ['#7b6a5a', '#574d45', '#a38465', '#cba67c', '#b48a60', '#54463a'],
     mark: '#b89c7a', slope: '#6b594a', dust: '#c9ab86', grass: '#a3966a', stone: '#8d7a68', clouds: 0.4, peaks: 0.8, dustiness: 0.9, visibility: 6000,
+    strata: 0.7,
+    flora: { tree: 'acacia', esteva: 0, moita: 0.5, moitaTint: '#b6ab84', grass: 1, dry: 1, stones: 1 },
   },
+  // hamada clara até ao mar, com neblina do Atlântico
   sahara: {
-    ...T, ground: ['#b9a88a', '#968672', '#dcc79c', '#e6d1a4', '#e4c793', '#4f8ea6'], groundAlt: ['#a29277', '#82745f', '#cfb88a', '#eddcb4', '#d6b47e', '#6ba7b6'],
-    mark: '#eadbb8', slope: '#8d7a60', 
+    ...T, ground: ['#b9a88a', '#968672', '#dcc79c', '#e6d1a4', '#e4c793', '#cdb88e'], groundAlt: ['#a29277', '#82745f', '#cfb88a', '#eddcb4', '#d6b47e', '#c2ab80'],
+    mark: '#eadbb8', slope: '#8d7a60',
     dust: '#e6d6b2', grass: '#a09a58', bush: '#7c8050', stone: '#9b8b74', clouds: 0.5, peaks: 0, dustiness: 0.8, visibility: 4200,
+    layers: [0, 1, 9, 3, 4], strata: 0.35,
+    flora: { tree: 'acacia', esteva: 0, moita: 1.6, moitaTint: '#b7b894', grass: 0.9, dry: 0.8, stones: 1 },
   },
+  // terra ocre, palmeiral e o Alto Atlas com neve
   marraquexe: {
-    ...T, ground: ['#b5694a', '#8d6350', '#c47c55', '#c98459', '#c98459', '#5d7f82'], groundAlt: ['#9a573e', '#754f41', '#ae6a48', '#b9734c', '#b9734c', '#5d7f82'],
-    mark: '#d59a74', slope: '#75402e', dust: '#d59c78', grass: '#8c8a48', bush: '#5a6d36', stone: '#8a5d4a', clouds: 0.45, peaks: 1.5,
+    ...T, ground: ['#a26a50', '#8a6550', '#b27a5a', '#b88261', '#b88261', '#5e4538'], groundAlt: ['#8c5743', '#765640', '#a06a4d', '#ab7455', '#ab7455', '#523c30'],
+    mark: '#c98b64', slope: '#75402e', dust: '#d59c78', grass: '#9c9550', bush: '#5a6d36', stone: '#8a5d4a', clouds: 0.45, peaks: 1.5, visibility: 9000, dustiness: 0.55,
+    layers: [5, 1, 2, 3, 8], strata: 0.4, snow: true,
+    flora: { tree: 'palmeira', esteva: 0, moita: 2.2, moitaTint: '#a8a878', grass: 1.6, dry: 0.8, stones: 0.9 },
   },
 };
 

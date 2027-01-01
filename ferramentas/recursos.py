@@ -1,5 +1,5 @@
 """Descarrega as texturas CC0 da Poly Haven e empacota-as para o terreno; gera também o pó.
-Uso: python recursos.py <pasta de trabalho>      (precisa de numpy, scipy e pillow)
+Uso: python recursos.py <pasta de trabalho> [terreno|po] [primeira camada]      (precisa de numpy, scipy e pillow)
 Saída em PNG; `ktx2.mjs` comprime-os para public/texturas."""
 import io, json, os, sys, urllib.request as u
 import numpy as np
@@ -8,9 +8,11 @@ from scipy.ndimage import gaussian_filter, zoom
 
 OUT = sys.argv[1]
 os.makedirs(OUT, exist_ok=True)
-# ordem das camadas no jogo: gravilha, pedra, areia dura, areia fina, pista
-LAYERS = ['rocky_trail', 'rock_face_03', 'gravelly_sand', 'sand_02', 'dry_ground_rocks']
+# cada região escolhe cinco destas, por número (`GROUND_SETS` em src/world/palette.ts)
+LAYERS = ['rocky_trail', 'rock_face_03', 'gravelly_sand', 'sand_02', 'dry_ground_rocks',
+          'red_dirt_mud_01', 'rock_ground', 'gray_rocks', 'red_mud_stones', 'coast_sand_01', 'forrest_ground_01']
 N = 1024
+FIRST = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 
 def get(url):
     return u.urlopen(u.Request(url, headers={'User-Agent': 'curl/8'}), timeout=90).read()
@@ -32,6 +34,7 @@ png = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8
 
 def terrain():
     for i, n in enumerate(LAYERS):
+        if i < FIRST: continue
         col, nor, rough, ao, disp = maps(n)
         c = lin(col[..., :3])
         # tira as manchas largas, que denunciam a repetição, e normaliza o tom: a cor vem da região

@@ -56,7 +56,10 @@ async function boot() {
   post.motion = opt.arrasto;
   $('folha').innerHTML = '<h1>A carregar o deserto…</h1><div class="carga"><i id="carga"></i></div>';
   const brands = loadBrands();
-  const assets = await loadAssets(renderer, (k) => ($('carga').style.width = `${Math.round(k * 100)}%`));
+  const assets = await loadAssets(renderer, (k) => {
+    const bar = document.getElementById('carga');
+    if (bar) bar.style.width = `${Math.round(Math.min(1, k) * 100)}%`;
+  });
   const hud = new Hud(), sound = new EngineSound(), input = new Input();
   sound.volume = opt.som;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -97,6 +100,8 @@ async function boot() {
       terrain: train ? (place === 'testes' ? new TestTrack() : new TrainingTerrain()) : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
       best: train ? save.best(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`) : null, onLap: (t) => save.record(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
+    // as texturas da região só se descarregam quando a etapa as pede; se falharem, ficam as anteriores
+    await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
     post.reset(session.exposure);

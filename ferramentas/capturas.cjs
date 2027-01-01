@@ -10,6 +10,10 @@ const PONTOS = {
   gravilha: ['5', 2300, 8, 0], dunas: ['5', 3000, 9, 0], interior: ['5', 2300, 8, 2], bivouac: ['P', 0, 0, 'bivouac'],
   'carro-gravilha': ['5', 2300, 8, 'lado'], 'carro-dunas': ['5', 3000, 9, 'frente'], chao: ['5', 2300, 8, 'chao'], panorama: ['5', 3000, 9, 'longe'],
   rasto: ['5', 3250, 9, 'rasto'], perto: ['5', 3250, 9, 'perto'],
+  // um ponto por região
+  prologo: ['P', 380, 6, 0], sobreiros: ['P', 380, 6, 'longe'], agua: ['1', 560, 3, 0], algarve: ['1', 1300, 8, 0], 'aldeia-algarve': ['1', 1955, 4, 0],
+  rekkam: ['2', 1500, 9, 0], 'rekkam-longe': ['2', 1500, 9, 'longe'], merzouga: ['4', 2600, 9, 0], 'merzouga-longe': ['4', 2600, 9, 'longe'], gara: ['4', 6600, 8, 'gara'],
+  sahara: ['8', 600, 9, 0], aldeia: ['5', 1240, 4, 0], 'aldeia-longe': ['5', 1240, 4, 'longe'], 'plage-blanche': ['11', 4300, 9, 0], mar: ['11', 4300, 9, 'mar'], marraquexe: ['12', 700, 8, 0], 'marraquexe-longe': ['12', 700, 8, 'longe'],
 };
 const gpu = !!process.env.WEBGPU, q = +(process.env.QUALIDADE ?? 2), [W, H] = (process.env.TAMANHO ?? '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
@@ -58,6 +62,8 @@ mkdirSync(out, { recursive: true });
         if (cam === 'rasto') { S.dust.points.visible = false; at(-2.2, 2.2, 1.5); c.lookAt(p.x - q.dx * 7, T.height(p.x - q.dx * 7, p.z - q.dz * 7), p.z - q.dz * 7); }
         if (cam === 'chao') { at(6, 2.5, 0.9); c.lookAt(p.x + q.dx * 14, T.height(p.x + q.dx * 14, p.z + q.dz * 14), p.z + q.dz * 14); }
         if (cam === 'longe') { at(-30, 20, 16); c.lookAt(p.x + q.dx * 200, p.y, p.z + q.dz * 200); }
+        if (cam === 'mar') { at(-14, 9, 5); c.lookAt(p.x + q.dx * 60 + q.dz * 90, p.y - 3, p.z + q.dz * 60 - q.dx * 90); }
+        if (cam === 'gara') { const m = T.mesaAt; at(0, 0, 5); c.lookAt(m.x, p.y + 14, m.z); }
         c.updateMatrixWorld();
       };
       if (typeof cam === 'string') { c.fov = 50; c.updateProjectionMatrix(); document.getElementById('hud').style.display = 'none'; place(); }

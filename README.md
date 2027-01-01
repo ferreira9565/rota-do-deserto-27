@@ -86,4 +86,4 @@ Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do d
 
 `?auto` no endereço liga o piloto automático e `?s=2000` faz partir do metro 2000.
 
-O chão, as rochas e os arbustos usam fotografia CC0 guardada em `public/`; a origem está em `ASSETS.md`. O Ultimate é um modelo próprio, descrito em `docs/modelos.md`. Os sons e os restantes veículos são gerados por código.
+O chão, as rochas e os matos secos usam fotografia CC0 guardada em `public/`; a origem está em `ASSETS.md`. O Ultimate é um modelo próprio, descrito em `docs/modelos.md`, e as árvores e arbustos do Algarve, das aldeias e do deserto também são originais. Os sons e os restantes veículos são gerados por código.

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial } from 'three/webgpu';
 import type { Assets } from '../gfx/assets';
 import { noiseTexture } from '../gfx/noise';
 import { T, type N } from '../gfx/tsl';
@@ -11,21 +11,28 @@ const WIND = [0.94, 0.34];
 
 /** Zona próxima do carro, com relevo fino. */
 export interface NearZone { center: N; half: number }
+/** O que a região dá ao chão. */
+export interface GroundRegion {
+  strata: number;
+  tint?: { layer: number; color: string; amount: number };
+  /** Nível do mar, se a etapa passa na costa. */
+  sea?: number;
+}
 /** O que muda entre os blocos do terreno e a malha próxima. */
 export interface GroundInputs {
   color: N;
   /** Areia solta, areia dura, pedra, pista. */
   mix: N;
   normal: N;
-  /** Face de escorregamento das dunas, sem ondulação. */
+  /** Face de escorregamento das dunas, sem ondulação; negativo = chão molhado. */
   lee: N;
   /** Marca das rodas: (altura em metros, terra remexida). */
   rut?: { value: N; slope: N };
 }
 
 /** Chão fotográfico: camadas misturadas por altura, projeção tripla na rocha, ondulação do vento e sem repetição à vista. */
-export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: N, uCloud: N, zone?: NearZone): MeshStandardNodeMaterial {
-  const m = new MeshStandardNodeMaterial({ metalness: 0 });
+export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: N, uCloud: N, region: GroundRegion, zone?: NearZone): MeshPhysicalNodeMaterial {
+  const m = new MeshPhysicalNodeMaterial({ metalness: 0 });
   const noise = noiseTexture(), cor = a.groundColor, rel = a.groundRelief;
   const P: N = T.positionWorld, dist: N = T.cameraPosition.sub(P).length();
 
@@ -42,7 +49,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const wide = T.texture(noise, P.xz.mul(0.0031)).toVar(), mid = T.texture(noise, P.zx.mul(0.021)).toVar(), fine = T.texture(noise, P.xz.mul(0.13)).toVar();
     // a areia invade a gravilha em línguas; a rocha aparece nas encostas
     const steep = T.smoothstep(0.9, 0.74, n0.y).mul(soft.oneMinus());
-    const tongue = T.smoothstep(0.5, 0.72, mid.x.mul(0.6).add(wide.y.mul(0.4)).add(soft.mul(0.25))).mul(0.75);
+    const tongue = T.smoothstep(region.tint ? 0.36 : 0.5, region.tint ? 0.56 : 0.72, mid.x.mul(0.6).add(wide.y.mul(0.4)).add(soft.mul(0.25))).mul(region.tint ? 0.95 : 0.75);
     const w = [
       soft.add(hard).add(rock).oneMinus().max(0).mul(tongue.oneMinus()),
       rock.add(steep),
@@ -53,6 +60,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const k = mid.z.mul(0.55).add(wide.z.mul(0.9)).mul(7).toVar();
     const col = T.vec3(0).toVar(), nrm = T.vec2(0).toVar(), rough = T.float(0).toVar(), occ = T.float(0).toVar(), sum = T.float(1e-4).toVar(), side = T.vec3(0).toVar();
     const gx = T.dFdx(P).toVar(), gy = T.dFdy(P).toVar();
+    const tinted = T.float(0).toVar(), lee = g.lee.max(0);
     w.forEach((wi, l) => {
       const q = wi.toVar();
       T.If(q.greaterThan(0.015), () => {
@@ -83,6 +91,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
           rough.addAssign(r.z.mul(hq));
           occ.addAssign(r.w.mul(hq));
           sum.addAssign(hq);
+          if (region.tint?.layer === l) tinted.assign(hq);
         }
       });
     });
@@ -90,13 +99,14 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     nrm.divAssign(sum);
     rough.divAssign(sum);
     occ.divAssign(sum);
+    tinted.divAssign(sum);
 
     const rut = g.rut ? g.rut.value.toVar() : T.vec2(0);
     const broken = T.smoothstep(0.02, 0.5, rut.y).toVar();
     // ondulação do vento: crista viva a favor, três tamanhos, some quando deixa de caber num píxel
-    const loose = soft.add(hard.mul(0.35)).mul(g.lee.oneMinus()).mul(steep.oneMinus()).mul(broken.oneMinus()).toVar();
+    const loose = soft.add(hard.mul(0.35)).mul(lee.oneMinus()).mul(steep.oneMinus()).mul(broken.oneMinus()).toVar();
     const dir = T.vec2(WIND[0], WIND[1]), along = P.xz.dot(dir), rip = T.vec2(0).toVar(), ripH = T.float(0).toVar();
-    for (const [len, amp, warp, seed] of [[0.115, 0.2, 1.5, 0], [0.19, 0.16, 1.9, 0.37], [1.7, 0.05, 0.22, 0.71]] as const) {
+    for (const [len, amp, warp, seed] of [[0.115, 0.2, 1.5, 0], [0.19, 0.16, 1.9, 0.37], [1.7, 0.028, 0.4, 0.71]] as const) {
       const ph = along.div(len).add(mid.y.mul(warp * 9)).add(fine.y.mul(warp)).add(seed).toVar();
       const keep = T.smoothstep(0.42, 0.12, T.fwidth(along).div(len)).mul(len < 1 ? T.smoothstep(seed ? 0.35 : 0.62, seed ? 0.62 : 0.35, fine.z.mul(0.5).add(wide.w.mul(0.5))) : 1);
       const f = T.fract(ph), sl = T.mix(T.float(-0.55), T.float(1.25), T.smoothstep(0.6, 0.74, f).mul(T.smoothstep(1, 0.93, f)));
@@ -114,24 +124,41 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
 
     // cor da região, com o grão da fotografia e variação em três escalas
     const tone = g.color.toVar();
+    if (region.tint) {
+      const q = new THREE.Color(region.tint.color);
+      tone.assign(T.mix(tone, T.vec3(q.r, q.g, q.b), tinted.mul(region.tint.amount).mul(T.smoothstep(0.2, 0.5, wide.w.mul(0.5).add(mid.w.mul(0.5))))));
+    }
+    if (region.strata > 0) {
+      // camadas de sedimento: bancadas claras duras e escuras moles, um pouco onduladas
+      const y = P.y.add(mid.x.sub(0.5).mul(1.6)).add(wide.y.sub(0.5).mul(7));
+      const bed = T.texture(noise, T.vec2(y.mul(0.021), 0.37)).x.sub(0.5).mul(2.6).add(T.texture(noise, T.vec2(y.mul(0.11), 0.71)).y.sub(0.5).mul(1.5));
+      const face = T.smoothstep(0.93, 0.7, n0.y).mul(soft.oneMinus()).mul(region.strata);
+      tone.mulAssign(T.mix(T.vec3(1), T.vec3(1.0, 0.94, 0.88).mul(bed.add(1).clamp(0.45, 1.7)), face));
+      n.y.subAssign(T.smoothstep(0.25, 0.55, bed.abs()).mul(face).mul(0.18));
+    }
     const shade = T.float(1).add(wide.x.sub(0.5).mul(0.42)).add(mid.z.sub(0.5).mul(0.3).mul(soft.mul(0.55).oneMinus())).add(fine.y.sub(0.5).mul(0.16)).toVar();
     shade.addAssign(ripH.mul(loose).mul(0.55));
     const detail = T.mix(T.vec3(1), col.mul(4), T.mix(T.float(0.95), T.float(0.5), soft.max(hard.mul(0.7))));
     const c = tone.mul(detail).mul(shade).toVar();
     // terra remexida: mais escura e fresca no sulco, mais clara no rebordo
     c.mulAssign(T.float(1).sub(broken.mul(0.2)).add(rut.x.max(0).mul(2.2)));
+    // junto à água e no leito dos ribeiros: escuro, liso e a brilhar
+    const wet = (region.sea === undefined ? T.smoothstep(0.45, 1, g.lee.negate()) : T.smoothstep(region.sea + 0.95, region.sea + 0.4, P.y.add(mid.x.sub(0.5).mul(0.35)))).toVar();
+    c.mulAssign(T.mix(T.vec3(1), T.vec3(0.62, 0.57, 0.5), wet));
+    n.xz.mulAssign(wet.mul(0.8).oneMinus());
     const cl = T.texture(noise, P.xz.mul(0.00021).add(uT.mul(T.vec2(0.0003, 0.00016)))).x;
     c.mulAssign(T.float(1).sub(T.smoothstep(0.55, 0.68, cl).mul(uCloud).mul(0.4)));
     // brilhos de quartzo na areia fina
     const cell = T.floor(P.xz.mul(140)), sp = T.step(0.9975, T.hash(cell.x.add(cell.y.mul(7919))));
-    return T.mat3(T.normalize(n), c, T.vec3(T.mix(rough, 0.94, T.float(0.5)).sub(sp.mul(soft).mul(T.smoothstep(9, 2, dist)).mul(0.5)), T.mix(1, occ, 0.8).mul(rut.x.min(0).mul(2).add(1)), 0));
+    return T.mat3(T.normalize(n), c, T.vec3(T.mix(T.mix(rough, 0.94, T.float(0.5)), T.float(0.3), T.smoothstep(0.6, 1, wet).mul(0.8)).sub(sp.mul(soft).mul(T.smoothstep(9, 2, dist)).mul(0.5)), T.mix(1, occ, 0.8).mul(rut.x.min(0).mul(2).add(1)), 0));
   });
   const all: N = shaded().toVar('chao');
   m.normalNode = T.transformNormalToView ? T.normalize(T.cameraViewMatrix.mul(T.vec4(all.element(0), 0)).xyz) : all.element(0);
   m.colorNode = all.element(1);
   m.roughnessNode = all.element(2).x.clamp(0.25, 1);
   m.aoNode = all.element(2).y;
-  (m as unknown as { specularIntensityNode: N }).specularIntensityNode = T.float(0.6);
+  // chão seco espalha a luz: pouco brilho rasante, mais quando está molhado
+  m.specularIntensityNode = T.mix(T.float(1), T.float(0.45), T.smoothstep(0.4, 0.75, all.element(2).x));
   if (zone) {
     // a malha próxima substitui os blocos nesta zona; nas sombras, o bloco desce para não a manchar
     const q = T.abs(P.xz.sub(zone.center)), out = T.max(q.x, q.y);

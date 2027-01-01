@@ -5,7 +5,7 @@ import { N_SURF, S } from '../data/surfaces';
 import type { Palette } from './palette';
 import { CHUNK, CHUNK_CELLS, heightGrid, type Terrain } from './terrain';
 import { FAR } from './sky';
-import { groundMaterial } from './terrainMaterial';
+import { groundMaterial, type GroundRegion } from './terrainMaterial';
 import { NearGround } from './nearGround';
 import type { Assets } from '../gfx/assets';
 import { T } from '../gfx/tsl';
@@ -36,7 +36,8 @@ export class TerrainView {
   private slopeCol: THREE.Color;
   private tint: Noise2;
 
-  constructor(private terrain: Terrain, pal: Palette, assets: Assets, quality: number) {
+  constructor(private terrain: Terrain, pal: Palette, assets: Assets, quality: number, sea?: number) {
+    const region: GroundRegion = { strata: pal.strata, tint: pal.layerTint, sea };
     this.cols = pal.ground.map((c) => new THREE.Color(c));
     this.alt = pal.groundAlt.map((c) => new THREE.Color(c));
     this.markCol = new THREE.Color(pal.mark).multiplyScalar(1.12);
@@ -50,9 +51,9 @@ export class TerrainView {
       cellN.set(t.height(x - e, z) - t.height(x + e, z), 2 * e, t.height(x, z - e) - t.height(x, z + e)).normalize();
       o.n.copy(cellN);
       o.lee = this.paint(x, z, cellN.y, o.c, o.mix);
-    }, assets, quality, this.uT, this.uCloud);
+    }, assets, quality, this.uT, this.uCloud, region);
     this.group.add(this.near.mesh);
-    this.mat = groundMaterial(assets, { color: T.attribute('color', 'vec3'), mix: T.attribute('aMix', 'vec4'), normal: T.normalLocal, lee: T.attribute('aLee', 'float') }, quality, this.uT, this.uCloud, this.near.zone);
+    this.mat = groundMaterial(assets, { color: T.attribute('color', 'vec3'), mix: T.attribute('aMix', 'vec4'), normal: T.normalLocal, lee: T.attribute('aLee', 'float') }, quality, this.uT, this.uCloud, region, this.near.zone);
   }
 
   /** `budget` = blocos a gerar neste fotograma. */
@@ -144,7 +145,7 @@ export class TerrainView {
     c.lerp(this.slopeCol, smoothstep(0.93, 0.78, ny) * (1 - loose - ws[S.areiaDura] * 0.75) * 0.75);
     c.lerp(this.markCol, mark * 0.9);
     mix.set(loose, ws[S.areiaDura], ws[S.pedra], mark);
-    return smoothstep(0.9, 0.84, ny) * ws[S.duna];
+    return smoothstep(0.9, 0.84, ny) * ws[S.duna] - ws[S.agua];
   }
 
   dispose() {

@@ -3,7 +3,7 @@ import type { Assets } from '../gfx/assets';
 import { T, type N } from '../gfx/tsl';
 import type { Sim } from '../physics/sim';
 import type { Terrain } from './terrain';
-import { groundMaterial, type NearZone } from './terrainMaterial';
+import { groundMaterial, type GroundRegion, type NearZone } from './terrainMaterial';
 
 /** Célula da malha da física (m), quadrados da malha próxima por célula e lado da zona. */
 const CELL = 2, SUB = 16, CELLS = 16, SPAN = CELL * CELLS, V = CELLS + 1;
@@ -28,7 +28,7 @@ export class NearGround {
   private last: { x: number; z: number; on: boolean }[] = [];
   private tmp = { h: 0, n: new THREE.Vector3(), c: new THREE.Color(), mix: new THREE.Vector4(), lee: 0 };
 
-  constructor(private corner: Corner, a: Assets, quality: number, uT: N, uCloud: N) {
+  constructor(private corner: Corner, a: Assets, quality: number, uT: N, uCloud: N, region: GroundRegion) {
     this.tex = this.data.map((d) => {
       const t = new THREE.DataTexture(d, V, V, THREE.RGBAFormat, THREE.FloatType);
       t.needsUpdate = true;
@@ -55,7 +55,7 @@ export class NearGround {
     const mat = groundMaterial(a, {
       color: T.varying(read(1).xyz), mix: T.varying(read(2)), normal: T.varying(A.yzw), lee: T.varying(read(3).x),
       rut: { value: T.texture(mt, muv(P)).level(0).xy, slope: T.vec2(h(e, 0).sub(h(-e, 0)), h(0, e).sub(h(0, -e))).div(2 * e) },
-    }, quality, uT, uCloud);
+    }, quality, uT, uCloud, region);
     mat.positionNode = T.vec3(world.x, A.x.add(mark), world.y);
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false;

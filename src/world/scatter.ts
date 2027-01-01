@@ -1,30 +1,23 @@
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { Noise2 } from '../core/noise';
 import { hashCell, makeRng } from '../core/rng';
 import { N_SURF, S } from '../data/surfaces';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Assets } from '../gfx/assets';
 import { T, type N } from '../gfx/tsl';
-import type { Palette } from './palette';
-import { CHUNK, type Terrain } from './terrain';
+import type { Flora, Palette } from './palette';
+import { CHUNK, type Terrain, type TreeKind } from './terrain';
+import type { Nearest } from './track';
 
-const CELL = 32;
+const CELL = 32, RAD = Math.ceil(520 / CELL);
+/** Células à volta, da mais próxima para a mais afastada: se um limite encher, falta só ao longe. */
+const RING: [number, number, number][] = [];
+for (let x = -RAD; x <= RAD; x++) for (let z = -RAD; z <= RAD; z++) if (Math.hypot(x, z) * CELL <= 520) RING.push([x, z, Math.hypot(x, z) * CELL]);
+RING.sort((a, b) => a[2] - b[2]);
 
 interface Kind { mesh: THREE.InstancedMesh; radius: number; cap: number; from: number }
 interface CellData { m: Float32Array[]; c: Float32Array[] }
-
-function jitterRock(seed: number, detail: number): THREE.BufferGeometry {
-  const rng = makeRng(seed);
-  const g = new THREE.IcosahedronGeometry(1, detail);
-  const p = g.attributes.position, seen = new Map<string, number>();
-  for (let i = 0; i < p.count; i++) {
-    const k = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-    if (!seen.has(k)) seen.set(k, 0.84 + rng() * 0.26);
-    const f = seen.get(k)!;
-    p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f);
-  }
-  g.computeVertexNormals();
-  return g;
-}
 
 /** Tufo de lâminas curvas, escuras no pé e claras na ponta, algumas já caídas. */
 function tuft(blades: number, h: number, spread: number, width: number, seed: number, seg = 3): THREE.BufferGeometry {
@@ -57,46 +50,23 @@ function tuft(blades: number, h: number, spread: number, width: number, seed: nu
 }
 
 /** Malha de um modelo importado, com a escala do nó já aplicada (as posições vêm compactadas). */
-function baked(a: Assets, name: string): { g: THREE.BufferGeometry; m: THREE.MeshStandardMaterial } {
+function baked(src: GLTF, name: string): { g: THREE.BufferGeometry; m: THREE.MeshStandardMaterial } {
   let o: THREE.Mesh | undefined;
-  a.props.scene.updateMatrixWorld(true);
-  a.props.scene.traverse((q) => {
+  src.scene.updateMatrixWorld(true);
+  src.scene.traverse((q) => {
     if ((q as THREE.Mesh).isMesh && (q.name === name || q.parent?.name === name)) o = q as THREE.Mesh;
   });
   if (!o) throw new Error(`Falta ${name} no cenário`);
-  const src = o.geometry, g = new THREE.BufferGeometry();
-  for (const k of ['position', 'normal', 'uv']) {
-    const at = src.attributes[k], n = at.itemSize, d = new Float32Array(at.count * n);
+  const from = o.geometry, g = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'uv', 'color']) {
+    const at = from.attributes[k];
+    if (!at) continue;
+    const n = at.itemSize, d = new Float32Array(at.count * n);
     for (let i = 0; i < at.count; i++) for (let j = 0; j < n; j++) d[i * n + j] = at.getComponent(i, j);
     g.setAttribute(k, new THREE.BufferAttribute(d, n));
   }
-  g.setIndex(src.index);
+  g.setIndex(from.index);
   return { g: g.applyMatrix4(o.matrixWorld), m: o.material as THREE.MeshStandardMaterial };
-}
-
-/** Copa feita de vários tufos, com a parte de baixo na sombra. */
-function canopy(blobs: number, detail: number, seed: number): THREE.BufferGeometry {
-  const rng = makeRng(seed), pos: number[] = [], nor: number[] = [], col: number[] = [];
-  for (let b = 0; b < blobs; b++) {
-    const a = (b / Math.max(1, blobs - 1)) * 6.283, first = b === 0, r = blobs === 1 ? 1 : first ? 0.68 : 0.42 + rng() * 0.16, d = first ? 0 : 0.56;
-    const cx = Math.cos(a) * d, cy = first ? 0.18 : -0.08 + rng() * 0.2, cz = Math.sin(a) * d;
-    const g = jitterRock(seed + b * 7, detail), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const x = p.getX(i) * r + cx, y = p.getY(i) * r * 0.86 + cy, z = p.getZ(i) * r + cz, l = Math.hypot(x, y + 0.3, z) || 1;
-      pos.push(x, y, z);
-      // normais misturadas com as da copa inteira: volume suave
-      const n = [p.getX(i) * 0.65 + (x / l) * 0.35, p.getY(i) * 0.65 + ((y + 0.3) / l) * 0.35, p.getZ(i) * 0.65 + (z / l) * 0.35], m = Math.hypot(n[0], n[1], n[2]);
-      nor.push(n[0] / m, n[1] / m, n[2] / m);
-      const k = (0.5 + 0.55 * Math.min(1, Math.max(0, (y + 0.6) / 1.25))) * (0.88 + rng() * 0.24);
-      col.push(k, k, k * 0.92);
-    }
-    g.dispose();
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
 }
 
 /** Vegetação, pedras soltas e penedos em instâncias, por células em volta da câmara. */
@@ -106,24 +76,26 @@ export class Scatter {
   private cells = new Map<string, CellData>();
   private last = '';
   private grass: THREE.Color;
-  private bush: THREE.Color;
+  private moita: THREE.Color;
+  private flora: Flora;
   private stone: THREE.Color;
   private ws = new Float32Array(N_SURF);
+  private hit: Nearest = { dist: 0, s: 0, side: 0 };
+  private patch: Noise2;
 
   constructor(private terrain: Terrain, pal: Palette, assets: Assets, quality: number) {
+    this.patch = new Noise2(terrain.seed + 21);
     this.grass = new THREE.Color(pal.grass);
-    this.bush = new THREE.Color(pal.bush);
+    this.flora = pal.flora;
+    this.moita = new THREE.Color(pal.flora.moitaTint);
     this.stone = new THREE.Color(pal.stone);
     // as fotografias já trazem a cor da rocha: a região só lhe muda o tom
     const ref = new THREE.Color('#8f7862');
     this.rockTint = new THREE.Color(this.stone.r / ref.r, this.stone.g / ref.g, this.stone.b / ref.b).lerp(new THREE.Color(1, 1, 1), 0.3);
     const veg = new MeshStandardNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.85, metalness: 0 });
-    const leaf = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     this.sway(veg, 0.16);
-    this.sway(leaf, 0.03);
-    const rock = new MeshStandardNodeMaterial({ flatShading: true, roughness: 0.95, metalness: 0 });
     const photo = (n: string) => {
-      const { g, m } = baked(assets, n);
+      const { g, m } = baked(assets.props, n);
       const c = new MeshStandardNodeMaterial({ map: m.map, normalMap: m.normalMap, roughness: 0.88, metalness: 0, side: m.side, alphaTest: m.alphaTest });
       if (n.startsWith('arbusto')) {
         // matos secos: menos verde, mais palha
@@ -150,17 +122,63 @@ export class Scatter {
       mk(...photo('arbusto_0'), 120, 40, true), // matos
       mk(...photo('arbusto_1'), 260, 110, true, 40),
       mk(...photo('ramos_0'), 160, 70, true), // ramos secos
-      mk(new THREE.CylinderGeometry(0.1, 0.17, 1, 5).translate(0, 0.5, 0), rock, 2600, 300, true), // troncos
-      mk(canopy(6, 1, 21), leaf, 700, 100, true), // copas ao perto
-      mk(canopy(1, 1, 21), leaf, 2600, 330, true, 100), // e ao longe
-      mk(...photo('arbusto_2'), 1500, 330, false, 110),
+      mk(...photo('arbusto_2'), 1500, 250, false, 110),
     ];
+    // plantas modeladas: cartões de folhas ao perto, poucos a média distância, fotografia de si próprias ao longe
+    const shared = new Map<string, MeshStandardNodeMaterial>();
+    const plant = (n: string, sway: number) => {
+      const { g, m } = baked(assets.flora, n), key = `${m.name}${sway}`;
+      let c = shared.get(key);
+      if (!c) shared.set(key, (c = m.name.startsWith('casca') ? new MeshStandardNodeMaterial({ map: m.map, vertexColors: true, roughness: 0.95, metalness: 0 }) : this.leaves(m.map!, sway)));
+      return [g, c] as const;
+    };
+    const F = pal.flora;
+    if (F.tree || terrain.palms.length) {
+      const set: [string, TreeKind][] = F.tree === 'sobreiro' ? [['sobreiro0', 'sobreiro'], ['sobreiro1', 'sobreiro']] : F.tree === 'acacia' ? [['acacia0', 'acacia']] : [];
+      if (F.tree === 'palmeira' || terrain.palms.length) set.push(['palmeira0', 'palmeira']);
+      const R0 = near ? 48 : 24, R1 = near ? 140 : 90;
+      for (const [n, kind] of set) {
+        (this.trees[kind] ??= []).push(this.kinds.length);
+        this.kinds.push(
+          mk(...plant(`${n}_0_casca`, 0), 130, R0, true), mk(...plant(`${n}_0_folha`, 0.012), 130, R0, true),
+          mk(...plant(`${n}_1_casca`, 0), 700, R1, true, R0), mk(...plant(`${n}_1_folha`, 0.012), 700, R1, true, R0),
+          mk(...plant(`${n}_2_longe`, 0), 4200, 520, near > 0, R1),
+        );
+      }
+    }
+    for (const [n, k] of [['esteva', F.esteva], ['moita', F.moita]] as const) {
+      if (!k) continue;
+      this.shrubs[n] = this.kinds.length;
+      this.kinds.push(mk(...plant(`${n}_0_folha`, 0.05), 420, near ? 34 : 20, near > 0), mk(...plant(`${n}_1_folha`, 0.05), 1600, 105, near > 0, near ? 34 : 20), mk(...plant(`${n}_2_folha`, 0), 7000, 340, false, 105));
+    }
     this.firstStone = this.kinds.length;
     for (let i = 0; i < 5; i++) this.kinds.push(mk(...photo(`pedra${i}_0`), 420, 36, near > 0), mk(...photo(`pedra${i}_1`), 1500, 120, false, 36));
     this.firstRock = this.kinds.length;
-    for (let i = 0; i < 3; i++) this.kinds.push(mk(...photo(`penedo${i}_0`), 90, 64, true), mk(...photo(`penedo${i}_1`), 900, 520, true, 64));
+    // os penedos longe já não lançam sombra: não se distingue e poupa muitos triângulos
+    for (let i = 0; i < 3; i++) this.kinds.push(mk(...photo(`penedo${i}_0`), 90, 64, true), mk(...photo(`penedo${i}_1`), 400, 190, true, 64), mk(...photo(`penedo${i}_1`), 900, 520, false, 190));
   }
 
+  /** Folhas recortadas: normal da copa inteira, luz que atravessa contra o sol e recorte que não rareia ao longe. */
+  private leaves(map: THREE.Texture, sway: number): MeshStandardNodeMaterial {
+    const m = new MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.72, metalness: 0, alphaTest: 0.42, specularIntensity: 0.22 });
+    const t = T.texture(map).bias(-0.8), px = T.uv().mul((map.image as { width: number }).width), lod = T.log2(T.max(T.length(T.dFdx(px)), T.length(T.dFdy(px))).max(1));
+    m.colorNode = T.vec4(T.mix(T.vec3(T.luminance(t.rgb)), t.rgb, 1.12).mul(T.vec3(0.74, 0.7, 0.6)), 1);
+    m.opacityNode = t.a.mul(lod.mul(0.07).add(1));
+    // a normal da copa nunca fica de costas para a câmara: senão o reflexo rasante branqueia as folhas
+    const n = T.normalize(T.normalViewGeometry), v = T.positionViewDirection;
+    m.normalNode = T.normalize(n.add(v.mul(T.float(0.25).sub(n.dot(v)).max(0))));
+    // sombra com o mesmo recorte, lida sempre com detalhe
+    m.maskShadowNode = T.texture(map).level(1).a.greaterThan(0.42);
+    m.emissiveNode = t.rgb.mul(T.vertexColor().rgb).mul(T.vec3(1.15, 1.2, 0.5)).mul(T.dot(T.normalize(T.positionWorld.sub(T.cameraPosition)), this.uSun).max(0).pow(3)).mul(this.uBack);
+    if (sway) this.sway(m, sway);
+    return m;
+  }
+
+  /** Direção do sol e força da luz atravessada pelas folhas. */
+  readonly uSun: N = T.uniform(new THREE.Vector3(0, 1, 0));
+  readonly uBack: N = T.uniform(0);
+  private trees: Partial<Record<TreeKind, number[]>> = {};
+  private shrubs: { esteva?: number; moita?: number } = {};
   private firstStone = 0;
   private firstRock = 0;
   private rockTint: THREE.Color;
@@ -177,22 +195,18 @@ export class Scatter {
     if (key === this.last) return;
     this.last = key;
     const counts = this.kinds.map(() => 0);
-    const R = Math.ceil(520 / CELL);
-    for (let dx = -R; dx <= R; dx++)
-      for (let dz = -R; dz <= R; dz++) {
-        const d = Math.hypot(dx, dz) * CELL;
-        if (d > 520) continue;
-        const k = `${ccx + dx},${ccz + dz}`;
-        let cell = this.cells.get(k);
-        if (!cell) this.cells.set(k, (cell = this.fill(ccx + dx, ccz + dz)));
-        for (let q = 0; q < this.kinds.length; q++) {
-          const kind = this.kinds[q], n = cell.m[q].length / 16;
-          if (d > kind.radius || d <= kind.from || counts[q] + n > kind.cap) continue;
-          kind.mesh.instanceMatrix.array.set(cell.m[q], counts[q] * 16);
-          kind.mesh.instanceColor!.array.set(cell.c[q], counts[q] * 3);
-          counts[q] += n;
-        }
+    for (const [dx, dz, d] of RING) {
+      const k = `${ccx + dx},${ccz + dz}`;
+      let cell = this.cells.get(k);
+      if (!cell) this.cells.set(k, (cell = this.fill(ccx + dx, ccz + dz)));
+      for (let q = 0; q < this.kinds.length; q++) {
+        const kind = this.kinds[q], n = cell.m[q].length / 16;
+        if (d > kind.radius || d <= kind.from || counts[q] + n > kind.cap) continue;
+        kind.mesh.instanceMatrix.array.set(cell.m[q], counts[q] * 16);
+        kind.mesh.instanceColor!.array.set(cell.c[q], counts[q] * 3);
+        counts[q] += n;
       }
+    }
     this.kinds.forEach((k, q) => {
       k.mesh.count = counts[q];
       k.mesh.instanceMatrix.needsUpdate = true;
@@ -201,7 +215,7 @@ export class Scatter {
     if (this.cells.size > 2200)
       for (const k of this.cells.keys()) {
         const [a, b] = k.split(',').map(Number);
-        if (Math.hypot(a - ccx, b - ccz) > R + 3) this.cells.delete(k);
+        if (Math.hypot(a - ccx, b - ccz) > RAD + 3) this.cells.delete(k);
       }
   }
 
@@ -222,22 +236,38 @@ export class Scatter {
     };
     for (let i = 0; i < 58; i++) {
       const x = (cx + rng()) * CELL, z = (cz + rng()) * CELL;
-      const a = rng(), b = rng(), rot = rng() * 6.283;
+      const a = rng(), b = rng(), F = this.flora, rot = rng() * 6.283;
       if (t.trackMark(x, z) > 0.05) continue;
       t.weights(x, z, ws);
+      if (ws[S.agua] > 0.03) continue;
       const v = 0.8 + b * 0.35;
       const sandy = ws[S.duna] + ws[S.areiaMole], firm = ws[S.areiaDura], grav = ws[S.gravilha], stone = ws[S.pedra];
-      if (a < grav * 0.17 + firm * 0.3 + sandy * 0.02 + stone * 0.05) {
+      const gr = (grav * 0.17 + firm * 0.3 + sandy * 0.02 + stone * 0.05) * F.grass, dr = gr + (grav * 0.035 + firm * 0.03 + stone * 0.01) * F.dry;
+      if (a < gr) {
         const s = 0.6 + b * 0.8, y = t.height(x, z) - 0.03, sy = s * (0.8 + rng() * 0.4);
         for (const q of [0, 1]) put(q, x, y, z, s, sy, rot, this.grass.r * v, this.grass.g * v, this.grass.b * v);
-      } else if (a < grav * 0.205 + firm * 0.33 + stone * 0.06) {
+      } else if (a < dr) {
         const s = 0.8 + b * 1, y = t.height(x, z) - 0.04, w = v * 1.05;
-        for (const q of [2, 3, 8]) put(q, x, y, z, s, s, rot, w, w, w);
-      } else if (a < grav * 0.215 + firm * 0.34) put(4, x, t.height(x, z) - 0.02, z, 0.7 + b, 0.7 + b, rot, 1, 0.97, 0.92);
-      else if (a > 1 - (grav * 0.4 + stone * 0.8 + firm * 0.05)) stone1(x, z, 0.09 + b * b * 0.26, rot, v);
+        for (const q of [2, 3, 5]) put(q, x, y, z, s, s, rot, w, w, w);
+      } else if (a < dr + grav * 0.01 + firm * 0.01) put(4, x, t.height(x, z) - 0.02, z, 0.7 + b, 0.7 + b, rot, 1, 0.97, 0.92);
+      else if (a > 1 - (grav * 0.4 + stone * 0.8 + firm * 0.05) * Math.min(1.2, F.stones)) stone1(x, z, 0.09 + b * b * 0.26, rot, v);
+    }
+    // estevas e moitas em manchas, fora da areia solta e da pista
+    for (const [n, tint] of [['esteva', null], ['moita', this.moita]] as const) {
+      const k0 = this.shrubs[n];
+      if (k0 === undefined) continue;
+      const want = this.flora[n] * (1.4 * Math.max(0, 1 + this.patch.get(cx * 0.31 + (tint ? 40 : 0), cz * 0.31) * 1.9)), N = Math.floor(want + rng());
+      for (let i = 0; i < N; i++) {
+        const gx = (cx + rng()) * CELL, gz = (cz + rng()) * CELL, b = rng(), rot = rng() * 6.283;
+        if (t.trackMark(gx, gz) > 0.02 || t.track.nearest(gx, gz, this.hit).dist < 6) continue;
+        t.weights(gx, gz, ws);
+        if (ws[S.agua] > 0.1 || rng() < (ws[S.duna] + ws[S.areiaMole]) * 1.3) continue;
+        const s = tint ? 0.45 + b * 0.75 : 0.7 + b * 0.5, v = 0.82 + rng() * 0.36, y = t.height(gx, gz) - 0.06;
+        for (const q of [k0, k0 + 1, k0 + 2]) put(q, gx, y, gz, s, s * (0.85 + b * 0.25), rot, (tint?.r ?? 1) * v, (tint?.g ?? 1) * v, (tint?.b ?? 1) * v);
+      }
     }
     // pedras em manchas: dezenas juntas e depois chão limpo
-    for (let g = 0; g < 7; g++) {
+    for (let g = 0; g < 7 * this.flora.stones; g++) {
       const gx = (cx + rng()) * CELL, gz = (cz + rng()) * CELL, n = 4 + rng() * 15, r = 1.5 + rng() * 4.5;
       t.weights(gx, gz, ws);
       const many = n * Math.min(1, ws[S.gravilha] * 0.9 + ws[S.pedra] * 1.3 + ws[S.areiaDura] * 0.12);
@@ -253,16 +283,21 @@ export class Scatter {
     for (const b of t.boulders(bx, bz)) {
       if (Math.floor(b.x / CELL) !== cx || Math.floor(b.z / CELL) !== cz) continue;
       const v = 0.85 + (b.rot / 6.283) * 0.3;
-      const k = this.firstRock + (Math.floor(b.rot * 97) % 3) * 2;
-      for (const q of [k, k + 1]) put(q, b.x, b.y - b.r * 0.1, b.z, b.r * 1.12, b.r * 1.15, b.rot, RT.r * v, RT.g * v, RT.b * v);
+      const k = this.firstRock + (Math.floor(b.rot * 97) % 3) * 3;
+      for (const q of [k, k + 1, k + 2]) put(q, b.x, b.y - b.r * 0.1, b.z, b.r * 1.12, b.r * 1.15, b.rot, RT.r * v, RT.g * v, RT.b * v);
     }
-    for (const b of t.trees(bx, bz)) {
-      if (Math.floor(b.x / CELL) !== cx || Math.floor(b.z / CELL) !== cz) continue;
-      const y = t.height(b.x, b.z), v = 0.75 + (b.rot / 6.283) * 0.5, w = 1.1 + b.h * 0.26;
-      put(5, b.x, y - 0.2, b.z, 1, b.h * 0.62, b.rot, 0.16, 0.1, 0.06);
-      put(6, b.x, y + b.h * 0.8, b.z, w, w * 0.82, b.rot, this.bush.r * v * 1.35, this.bush.g * v * 1.12, this.bush.b * v * 1.5);
-      put(7, b.x, y + b.h * 0.8, b.z, w, w * 0.78, b.rot, this.bush.r * v * 1.28, this.bush.g * v * 1.06, this.bush.b * v * 1.4);
-    }
+    const tree = (kind: TreeKind, x: number, z: number, size: number, rot: number) => {
+      if (Math.floor(x / CELL) !== cx || Math.floor(z / CELL) !== cz) return;
+      const list = this.trees[kind];
+      if (!list) return;
+      const k0 = list[Math.floor(rot * 61) % list.length], y = t.height(x, z) - 0.1, v = 0.82 + ((rot * 7) % 1) * 0.34, w = 0.94 + ((rot * 13) % 1) * 0.12;
+      for (let q = 0; q < 5; q++) {
+        const bark = q === 0 || q === 2, far = q === 4 ? 0.74 : 1, c = bark ? 1 : v * far; // de longe contam as folhas à sombra
+        put(k0 + q, x, y, z, size, size * w, rot, bark ? 1 : c * 1.04, c, bark ? 1 : c * 0.9);
+      }
+    };
+    for (const b of t.trees(bx, bz)) tree(b.kind, b.x, b.z, b.kind === 'palmeira' ? 0.35 + b.h / 11 : 0.5 + b.h * 0.13, b.rot);
+    for (const p of t.palms) tree('palmeira', p.x, p.z, 0.35 + p.h / 11, p.rot);
     return { m: m.map((a) => new Float32Array(a)), c: c.map((a) => new Float32Array(a)) };
   }
 }

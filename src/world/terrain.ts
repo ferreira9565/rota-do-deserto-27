@@ -32,8 +32,9 @@ export function heightGrid(t: Terrain, x0: number, z0: number, size: number, n: 
 }
 
 /** Casa de adobe: caixa com colisão. */
-export interface House { x: number; z: number; w: number; d: number; h: number; rot: number; tint: number }
+export interface House { x: number; z: number; w: number; d: number; h: number; rot: number; tint: number; tower?: boolean }
 /** Árvore com tronco sólido. */
-export interface Tree { x: number; z: number; h: number; rot: number }
+export type TreeKind = 'sobreiro' | 'acacia' | 'palmeira';
+export interface Tree { x: number; z: number; h: number; rot: number; kind: TreeKind }
 export interface Palm { x: number; z: number; h: number; rot: number }
 export interface Boulder { x: number; y: number; z: number; r: number; rot: number }

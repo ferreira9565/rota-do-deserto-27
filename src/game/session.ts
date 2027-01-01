@@ -34,7 +34,7 @@ import { Scatter } from '../world/scatter';
 import { Sky } from '../world/sky';
 import type { Assets } from '../gfx/assets';
 import type { WebGPURenderer } from 'three/webgpu';
-import { StageTerrain } from '../world/stageTerrain';
+import { SEA, StageTerrain } from '../world/stageTerrain';
 import { stationBoards, trainingMarkers } from '../world/stakes';
 import { TestTrack } from '../world/testTrack';
 import type { Terrain } from '../world/terrain';
@@ -147,8 +147,10 @@ export class Session {
     this.sim.place(this.start.x, this.start.z, this.start.dx, this.start.dz);
 
     this.sky = new Sky(this.scene, palette, o.quality);
-    this.ground = new TerrainView(terrain, palette, o.assets, o.quality);
+    this.ground = new TerrainView(terrain, palette, o.assets, o.quality, this.stage?.sea ? SEA : undefined);
     this.scatter = new Scatter(terrain, palette, o.assets, o.quality);
+    this.scatter.uSun.value.copy(this.sky.dir);
+    this.scatter.uBack.value = this.sky.sun.intensity * 0.09;
     this.dust = new Dust(o.assets.dust, o.quality > 0);
     this.model = makeModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true, o.assets);
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
@@ -157,7 +159,7 @@ export class Session {
     this.model.dirtColor.value.set(palette.dust).multiplyScalar(0.82);
     this.ground.uCloud.value = palette.clouds;
     this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
-    this.scene.add(this.stage ? stageLandmarks(this.stage) : terrain instanceof TestTrack ? stationBoards(terrain) : trainingMarkers(terrain));
+    this.scene.add(this.stage ? stageLandmarks(this.stage, o.assets) : terrain instanceof TestTrack ? stationBoards(terrain) : trainingMarkers(terrain));
 
     if (this.stage) {
       this.water = new Water(this.stage);
@@ -579,6 +581,7 @@ export class Session {
     }
     this.decorate(state === 'pause' ? 0 : dt);
     this.water?.update(dt);
+    if (this.stage?.sea) this.sky.setMist(this.stage.coast(rig.cam.position.x, rig.cam.position.z));
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z);
     for (const g of this.ghosts) g.model.lod?.(g.model.root.position.distanceTo(rig.cam.position));

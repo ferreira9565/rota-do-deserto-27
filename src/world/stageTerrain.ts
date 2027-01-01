@@ -317,6 +317,16 @@ export class StageTerrain implements Terrain {
     const free = (x: number, z: number) =>
       this.track.nearest(x, z, this.near).dist > 9 && this.branches.every((b) => b.nearest(x, z, this.nearB).dist > 8);
     const inHouse = (x: number, z: number) => this.houses.some((h) => Math.hypot(h.x - x, h.z - z) < 8);
+    // torre da igreja ou minarete, atrás das casas
+    for (const z of this.zones) {
+      const p = t.pointAt((z.from + z.to) / 2);
+      for (const off of [44, -44, 56, -56]) {
+        const x = p.x - p.dz * off, zz = p.z + p.dx * off;
+        if (t.nearest(x, zz, this.near).dist < 24 || this.branches.some((b) => b.nearest(x, zz, this.nearB).dist < 12) || this.houses.some((h) => Math.hypot(h.x - x, h.z - zz) < 11)) continue;
+        this.houses.push({ x, z: zz, w: 3.4, d: 3.4, h: 11.5, rot: Math.atan2(-p.dx, -p.dz), tint: 0.6, tower: true });
+        break;
+      }
+    }
     this.palms.splice(0, Infinity, ...this.palms.filter((p) => free(p.x, p.z) && !inHouse(p.x, p.z)));
   }
 
@@ -518,7 +528,7 @@ export class StageTerrain implements Terrain {
   }
 
   trees(cx: number, cz: number): Tree[] {
-    if (!this.gen.biomas.some((b) => b.tipo === 'algarve')) return [];
+    if (!this.gen.biomas.some((b) => b.tipo === 'algarve')) return this.sparseTrees(cx, cz);
     const rng = makeRng(hashCell(this.seed + 6, cx, cz)), list: Tree[] = [];
     for (let i = 0; i < 40; i++) {
       const x = (cx + rng()) * CHUNK, z = (cz + rng()) * CHUNK, pick = rng(), h = 2.6 + rng() * 2.6, rot = rng() * 6.283;
@@ -528,9 +538,31 @@ export class StageTerrain implements Terrain {
       if (q.dist < this.half + 2.2 || (q.dist < 60 && (q.s < 24 || q.s > this.track.length - 24) && q.dist < 13)) continue;
       if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < this.half + 1.5)) continue;
       if (this.houses.some((o) => Math.hypot(o.x - x, o.z - z) < 8)) continue;
-      list.push({ x, z, h, rot });
+      list.push({ x, z, h, rot, kind: 'sobreiro' });
     }
     return list;
+  }
+
+  /** Acácias isoladas no deserto e palmeiral de Marraquexe, sempre afastados da pista. */
+  private sparseTrees(cx: number, cz: number): Tree[] {
+    const r = this.gen.regiao, palms = r === 'marraquexe', list: Tree[] = [];
+    if (r === 'rekkam') return list;
+    const rng = makeRng(hashCell(this.seed + 8, cx, cz));
+    for (let i = 0; i < (palms ? 16 : 4); i++) {
+      const x = (cx + rng()) * CHUNK, z = (cz + rng()) * CHUNK, pick = rng(), h = palms ? 5 + rng() * 5 : 2.8 + rng() * 2.4, rot = rng() * 6.283;
+      const b = this.biomes(x, z), grove = this.n.get(x / 130 + 9, z / 130);
+      if (pick > (palms ? 0.1 + grove * 0.9 : (b.vale * 0.16 + b.reg * 0.035 + b.planalto * 0.04 + b.desfiladeiro * 0.03) * (1 + grove * 1.4))) continue;
+      if (this.track.nearest(x, z, this.near).dist < this.half + (palms ? 7 : 10)) continue;
+      if (this.branches.some((b) => b.nearest(x, z, this.nearB).dist < this.half + 3)) continue;
+      if (this.houses.some((o) => Math.hypot(o.x - x, o.z - z) < 8)) continue;
+      list.push({ x, z, h, rot, kind: palms ? 'palmeira' : 'acacia' });
+    }
+    return list;
+  }
+
+  /** Presença da costa num ponto, 0 a 1 (neblina do mar). */
+  coast(x: number, z: number): number {
+    return this.biomes(x, z).costa;
   }
 
   /** Retângulo do mar, se a etapa passa na costa. */

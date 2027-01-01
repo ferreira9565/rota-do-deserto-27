@@ -5,6 +5,7 @@ import { Atmosphere } from '../gfx/atmosphere';
 import { T, type N } from '../gfx/tsl';
 import { noiseTexture } from '../gfx/noise';
 import { sunDirection, type Palette } from './palette';
+import { SEA } from './stageTerrain';
 
 /** Alcance do desenho: a névoa fecha o horizonte antes daqui. */
 export const FAR = 6200;
@@ -22,6 +23,7 @@ export class Sky {
   readonly air: Atmosphere;
   private readonly dome: THREE.Mesh;
   private readonly uStorm: N = T.uniform(0);
+  private readonly uMist: N = T.uniform(0);
   private readonly uHaze: N;
   private readonly uSun: N;
   private readonly uDusty: N;
@@ -49,8 +51,11 @@ export class Sky {
 
     // perspetiva aérea: a cor do ar é a do céu junto ao horizonte, nessa direção
     const away = T.positionWorld.sub(T.cameraPosition), d = away.length();
-    const k = T.float(1).sub(T.exp(d.mul(this.uHaze).negate())).max(T.smoothstep(FAR * 0.72, FAR * 0.97, d));
-    const airColor = T.mix(this.sample(away.div(d).mul(T.vec3(1, 0, 1)).add(T.vec3(0, 0.012, 0)).normalize()), this.uDusty, this.uStorm);
+    // neblina do mar: densa junto à água, desfaz-se com a altura
+    const sea = d.mul(this.uMist).mul(T.exp(T.positionWorld.y.max(T.cameraPosition.y.sub(6)).sub(SEA).max(0).div(-26))).div(1150);
+    const k = T.float(1).sub(T.exp(d.mul(this.uHaze).add(sea).negate())).max(T.smoothstep(FAR * 0.72, FAR * 0.97, d));
+    const low = this.sample(away.div(d).mul(T.vec3(1, 0, 1)).add(T.vec3(0, 0.012, 0)).normalize());
+    const airColor = T.mix(T.mix(low, this.seaAir(low), this.uMist), this.uDusty, this.uStorm);
     (scene as unknown as { fogNode: N }).fogNode = T.fog(airColor, k);
 
     this.sun = new THREE.DirectionalLight(this.sunColor, m);
@@ -70,6 +75,11 @@ export class Sky {
       c.right = c.top = 48;
     }
     this.group.add(this.dome, this.sun, this.sun.target);
+  }
+
+  /** Ar húmido: mais branco e um pouco mais claro do que o pó do deserto. */
+  private seaAir(c: N): N {
+    return T.mix(c, T.vec3(T.luminance(c)).mul(T.vec3(0.97, 1.02, 1.08)), 0.7).mul(1.08);
   }
 
   /** Cor do céu numa direção, lida da tabela da atmosfera. */
@@ -100,14 +110,20 @@ export class Sky {
             const q = a.mul(0.22 + i * 0.17).add(0.3 + i * 0.37);
             const r = T.abs(T.texture(noise, q).level(0).x.sub(0.5)).mul(2).oneMinus().mul(0.5).add(T.abs(T.texture(noise, q.mul(2.7)).level(0).y.sub(0.5)).mul(2).oneMinus().mul(0.3)).add(T.abs(T.texture(noise, q.mul(7.3)).level(0).z.sub(0.5)).mul(2).oneMinus().mul(0.13));
             const top = r.sub(0.56).mul(pal.peaks * (0.13 - i * 0.045));
-            const rock = T.vec3(ground.r, ground.g, ground.b).mul(sunC.r * 0.09);
+            const rock = T.vec3(ground.r, ground.g, ground.b).mul(sunC.r * 0.09).toVar();
+            if (pal.snow && i === 0) {
+              // Alto Atlas: neve acima de meia encosta, rasgada pelas arestas
+              const line = T.texture(noise, q.mul(23)).level(0).x.sub(0.5).mul(0.02), s = T.smoothstep(0.03, 0.042, d.y.add(line)).mul(T.smoothstep(0.34, 0.6, T.texture(noise, q.mul(41).add(d.y.mul(9))).level(0).y));
+              rock.assign(T.mix(rock, T.vec3(sunC.r, sunC.g, sunC.b).mul(0.2), s));
+            }
             const far = this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)));
-            c.assign(T.mix(c, T.mix(far, rock, i === 0 ? 0.13 : 0.26), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
+            c.assign(T.mix(c, T.mix(far, rock, T.float(i === 0 ? (pal.snow ? 0.42 : 0.13) : 0.26).mul(T.smoothstep(-0.004, 0.034, d.y))), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
           }
         }
         const disc = T.smoothstep(0.999955, 0.999975, s);
         c.addAssign(T.vec3(sunC.r, sunC.g, sunC.b).mul(disc.mul(60).add(s.pow(900).mul(0.9))).mul(this.uStorm.oneMinus().pow(3)));
       }
+      c.assign(T.mix(c, this.seaAir(this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)))), this.uMist.mul(T.smoothstep(0.16, 0, d.y)).mul(0.92)));
       c.assign(T.mix(c, this.uDusty.mul(d.y.mul(0.35).add(0.95)), this.uStorm.mul(T.smoothstep(0.35, 1.1, d.y).mul(0.4).oneMinus())));
       if (env) {
         // chão iluminado, visto de baixo nas superfícies que refletem
@@ -145,6 +161,11 @@ export class Sky {
 
   get sunPower() {
     return 1 - this.storm * 0.9;
+  }
+
+  /** Neblina do Atlântico, 0 a 1. */
+  setMist(k: number) {
+    this.uMist.value = k;
   }
 
   /** Tempestade de areia, 0 a 1. */
