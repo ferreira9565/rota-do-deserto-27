@@ -139,11 +139,11 @@ export function finalScreen(r: Rally): string {
 }
 
 export function optionsScreen(o: Options): string {
-  const range = (id: string, n: string, v: number) => `<label class="campo">${n}<input type="range" id="${id}" min="0" max="1" step="0.05" value="${v}"></label>`;
+  const range = (id: string, n: string, v: number, lo = 0, hi = 1) => `<label class="campo">${n}<input type="range" id="${id}" min="${lo}" max="${hi}" step="0.05" value="${v}"></label>`;
   const check = (id: string, n: string, v: boolean) => `<label class="campo marca"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}>${n}</label>`;
   return `<h1>Opções</h1>${range('o-som', 'Volume do jogo', o.som)}${range('o-voz', 'Volume do copiloto', o.vozVolume)}
     ${check('o-vozon', 'Voz do copiloto (as legendas ficam sempre)', o.voz)}${check('o-sombras', 'Sombras', o.sombras)}${check('o-arrasto', 'Arrasto de movimento (só em qualidade alta)', o.arrasto)}
-    <label class="campo">Qualidade gráfica<select id="o-qualidade">${QUALITIES.map((q, i) => `<option value="${i}" ${i === o.qualidade ? 'selected' : ''}>${q}</option>`).join('')}</select></label>${check('o-dinamica', 'Resolução dinâmica: baixa a nitidez para manter 60 imagens por segundo', o.dinamica)}
+    <label class="campo">Qualidade gráfica<select id="o-qualidade">${QUALITIES.map((q, i) => `<option value="${i}" ${i === o.qualidade ? 'selected' : ''}>${q}</option>`).join('')}</select></label>${range('o-cor', 'Cor e contraste', o.cor)}${range('o-painel', 'Tamanho das indicações no ecrã', o.painel, 0.8, 1.3)}${check('o-dinamica', 'Resolução dinâmica: baixa a nitidez para manter 60 imagens por segundo', o.dinamica)}
     <h2>Condução</h2><p class="linha">Ajudas desligáveis uma a uma; sem nenhuma, tens a simulação completa. Não contam na mota.</p>
     <div class="escolha" role="group" aria-label="Modo"><button id="o-sim" aria-pressed="${![o.abs, o.tracao, o.estabilidade, o.caixa].some(Boolean)}">Simulação</button><button id="o-assist" aria-pressed="${[o.abs, o.tracao, o.estabilidade, o.caixa].every(Boolean)}">Assistido</button></div>
     ${check('o-abs', 'ABS: trava sem bloquear as rodas', o.abs)}${check('o-tracao', 'Controlo de tração: corta o gás quando patinas', o.tracao)}${check('o-estabilidade', 'Estabilidade: trava uma roda quando a traseira foge', o.estabilidade)}${check('o-caixa', 'Caixa automática (manual: J reduz, K sobe)', o.caixa)}${check('o-vibracao', 'Vibração do comando', o.vibracao)}

@@ -63,7 +63,7 @@ export class CameraRig {
       const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
       this.yaw += d * (1 - Math.exp(-dt * 5.2));
       this.y = damp(this.y, car.position.y, 9, dt);
-      this.dist = damp(this.dist, this.view.dist * 1.08 + fast * 1.1 + clamp(this.g.x * 0.12, -0.9, 0.9), 4, dt);
+      this.dist = damp(this.dist, (this.view.dist * 1.08 + fast * 1.1) * (cam.aspect < 1 ? 1.35 : 1) + clamp(this.g.x * 0.12, -0.9, 0.9), 4, dt);
       const px = car.position.x + Math.sin(this.yaw) * this.dist, pz = car.position.z + Math.cos(this.yaw) * this.dist;
       const ground = this.terrain.height(px, pz) + 0.9, up = this.view.height * 0.8;
       cam.position.set(px, Math.max(this.y + up, ground), pz);
@@ -96,7 +96,7 @@ export class CameraRig {
       cam.near = near;
       cam.updateProjectionMatrix();
     }
-    const fov = (this.mode === 2 ? 62 : this.mode === 1 ? 58 : 54) + fast * 8 + (cam.aspect < 1 ? 14 : 0);
+    const fov = (this.mode === 2 ? 62 : this.mode === 1 ? 58 : 54) + fast * 8 + (cam.aspect < 1 ? 24 : 0);
     if (Math.abs(fov - cam.fov) > 0.05) {
       cam.fov = damp(cam.fov, fov, 4, dt);
       cam.updateProjectionMatrix();

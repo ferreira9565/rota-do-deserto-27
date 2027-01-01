@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { panelScale } from '../src/core/touch';
 import { Pacer } from '../src/gfx/pacer';
 
 /** Placa simulada: o tempo cresce com o número de píxeis e o ecrã só mostra a 60 Hz. */
@@ -37,4 +38,14 @@ it('volta a subir quando a cena alivia e ignora soluços', () => {
   expect(p.scale).toBe(low);
   play(p, 0.008, 120);
   expect(p.scale).toBe(1);
+});
+
+it('as indicações acompanham o ecrã e juntam-se ao centro nos muito largos', () => {
+  expect(panelScale(1280, 720, false, 1).e).toBeCloseTo(0.947, 2);
+  expect(panelScale(2560, 1440, false, 1).e).toBeGreaterThan(1.8);
+  expect(panelScale(1920, 1080, false, 1).m).toBe(0);
+  expect(panelScale(3440, 1440, false, 1).m).toBeGreaterThan(100);
+  // no telemóvel os botões ficam do tamanho do dedo
+  expect(panelScale(844, 390, true, 1)).toEqual({ e: 1, m: 0 });
+  expect(panelScale(1180, 820, true, 1).e).toBeGreaterThan(1.3);
 });

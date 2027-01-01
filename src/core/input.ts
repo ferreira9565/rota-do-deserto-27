@@ -15,7 +15,8 @@ const PAD_MANUAL: [number, Action][] = [...PAD.filter(([, a]) => a !== 'sync' &&
 
 /** Junta teclado, comando e toque num único estado de condução. */
 export class Input {
-  readonly touch = { left: false, right: false, gas: false, brake: false };
+  /** Comandos no ecrã: `steer` é contínuo, de −1 a 1, ou null sem polegar no volante. */
+  readonly touch = { steer: null as number | null, gas: false, brake: false, hand: false };
   private down = new Set<string>();
   private pad = new Set<Action>();
   private steer = 0;
@@ -78,15 +79,15 @@ export class Input {
 
   read(dt: number): DriveInput {
     const t = this.touch;
-    const dir = (this.k('KeyD', 'ArrowRight') || t.right ? 1 : 0) - (this.k('KeyA', 'ArrowLeft') || t.left ? 1 : 0);
-    // teclas: o volante enrola progressivamente e volta mais depressa
-    const rate = dir === 0 ? 7 : dir * this.steer < 0 ? 9 : 4.2;
+    const dir = t.steer ?? (this.k('KeyD', 'ArrowRight') ? 1 : 0) - (this.k('KeyA', 'ArrowLeft') ? 1 : 0);
+    // teclas: o volante enrola progressivamente e volta mais depressa; o polegar já dosa, por isso segue-se de perto
+    const rate = dir === 0 || t.steer !== null ? 7 : dir * this.steer < 0 ? 9 : 4.2;
     this.steer += clamp(dir - this.steer, -rate * dt, rate * dt);
     const out: DriveInput = {
       throttle: this.k('KeyW', 'ArrowUp') || t.gas ? 1 : 0,
       brake: this.k('KeyS', 'ArrowDown') || t.brake ? 1 : 0,
       steer: this.steer,
-      handbrake: this.k('Space'),
+      handbrake: this.k('Space') || t.hand,
       shift: this.shift,
     };
     this.shift = 0;

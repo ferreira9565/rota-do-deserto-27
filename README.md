@@ -46,11 +46,11 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Telemetria (Ultimate) | F2 | |
 | Pausa | P ou Esc | Start |
 
-Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras, o arrastamento de movimento e a resolução dinâmica. Com esta ligada, se o computador não chegar aos 60 fps o jogo baixa primeiro a resolução e só depois a qualidade, e volta a subir quando há folga.
+Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras, o arrastamento de movimento e a resolução dinâmica, e afinas a cor e o contraste e o tamanho das indicações. Com a resolução dinâmica ligada, se o computador não chegar aos 60 fps o jogo baixa primeiro a resolução e só depois a qualidade, e volta a subir quando há folga.
 
 As ajudas à condução (ABS, tração, estabilidade e caixa automática) ligam-se e desligam-se uma a uma, também nas Opções. Com todas desligadas tens a simulação completa. Com caixa manual, reparar e acertar passam para os cliques dos manípulos do comando.
 
-Em ecrãs táteis surgem botões próprios; tocar no roadbook acerta o conta-quilómetros.
+Em ecrãs táteis, o polegar esquerdo desliza no volante, que é contínuo, e o direito passa do gás para o travão sem levantar. Os botões de pressão, reparar e recuperar só aparecem quando servem. Tocar no roadbook acerta o conta-quilómetros.
 
 ## Como se lê o roadbook
 
@@ -62,6 +62,7 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 - **Trava antes de virar**: a travar, o carro vira menos. O travão de mão roda-o em curvas apertadas.
 - Os pneus demoram um instante a responder: nas mudanças de direção, antecipa o volante.
 - Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais lentos a reagir, travam em mais metros e enterram-se mais na areia.
+- **As pancadas veem-se**: a chapa amolga do lado que bateu, e capô, portas e guarda-lamas podem cair. Vapor no capô quer dizer motor em sofrimento.
 - **A mota inclina-se antes de virar**, por isso pede a curva cedo. Cai com inclinação a mais ou com uma pancada forte, e cada queda custa 7 s.
 
 ## Estrutura

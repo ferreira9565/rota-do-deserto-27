@@ -86,6 +86,13 @@ export class Hud {
     $('d-temp').hidden = d.temp < 106;
   }
 
+  /** Botões do ecrã tátil que só servem em certos momentos. */
+  offer(o: { pneus: boolean; reparar: boolean; recuperar: boolean }) {
+    $('t-pneus').hidden = !o.pneus;
+    $('t-reparar').hidden = !o.reparar;
+    $('t-recuperar').hidden = !o.recuperar;
+  }
+
   reset() {
     this.cache.clear();
     for (const id of ['aviso', 'legenda', 'grande']) $(id).classList.remove('on');

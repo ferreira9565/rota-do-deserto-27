@@ -157,9 +157,11 @@ O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: c�
 - **Câmara:** mais perto, mais baixa e mais aberta com a velocidade.
 - **Arrasto de movimento:** passou a funcionar em toda a imagem (ver defeito 1).
 - **Pó e pedras:** cerca de três vezes mais pedras projetadas e pó mais duradouro, mas aberto à volta do carro.
-- **Revelação:** contraste firme, sombras frias, cantos um pouco escuros, nitidez e grão de sensor.
+- **Revelação:** negros fundos, contraste forte, cor viva mas contida, cantos um pouco escuros, nitidez e grão de sensor. O cursor **Cor e contraste**, nas Opções, vai de quase neutro a muito vivo.
+- **Brilhos:** o pó fino deixou de tapar o verniz, que ficou mais polido; as cores escuras passaram a metalizadas; jantes, metais, faróis e vidros refletem mais. O reflexo ganhou linha de horizonte e manchas de chão, que é o que dá desenho à chapa.
 - **Carro sujo desde a partida**, mais nas embaladeiras, atrás das rodas e na traseira.
-- **Painel:** saíram as caixas brancas. Ficam tempo, rumo, roadbook e um conta-rotações com mudança e velocidade. Os danos só aparecem quando passam de 12 %.
+- **Indicações:** saíram as caixas brancas. A navegação está em cima (rumo ao centro, roadbook à direita) e o estado do carro todo junto, em baixo à direita: conta-rotações, mudança, velocidade, piso, pneus e danos, estes só acima de 12 %. O tamanho segue o do ecrã, e em ecrãs muito largos tudo se aproxima do centro.
+- **Comandos no ecrã:** volante contínuo à esquerda, pedais e travão de mão à direita, pausa e câmara no canto. Pressão, reparar e recuperar só aparecem quando servem.
 - **Danos à vista:** a chapa amolga do lado da pancada. Capô, portas e guarda-lamas ganham folga, abanam e caem na pista. Com o motor castigado sai vapor e depois fumo.
 
 ## Os cinco piores defeitos encontrados, e a correção
@@ -175,7 +177,22 @@ O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: c�
 - **Resolução dinâmica** (`src/gfx/pacer.ts`): desce até 60 % por degraus quando o fotograma passa dos 19 ms, e sobe com cautela. Só no fim baixa a qualidade. Testada com uma placa simulada (`tests/pacer.test.ts`).
 - **Cenário cortado por sector:** para lá de 70 m, só se desenha o que está à frente da câmara.
 
-@@MEDIDAS@@
+Mesma máquina das outras fases: 4 vCPU, **sem placa gráfica**, WebGL 2 em software, qualidade alta, 1280 × 720. As contas incluem sombras e passos de ecrã; antes → depois.
+
+| Ponto | Milhões de triângulos | Chamadas de desenho |
+| --- | --- | --- |
+| gravilha | 3,3 → 3,2 | 406 → 487 |
+| algarve | 4,1 → 3,8 | 443 → 518 |
+| rekkam | 5,1 → 4,7 | 404 → 486 |
+| dunas | 1,9 → 1,9 | 380 → 456 |
+| merzouga | 1,7 → 1,7 | 362 → 431 |
+| marraquexe | 3,6 → 3,2 | 382 → 457 |
+| prologo | 4,2 → 4,0 | 446 → 522 |
+| agua | 3,9 → 3,5 | 424 → 510 |
+| interior | 3,4 → 3,3 | 418 → 478 |
+| carro-gravilha | 3,3 → 3,8 | 402 → 471 |
+
+As chamadas subiram porque capô, portas e guarda-lamas passaram a ser peças separadas. Em troca da câmara mais aberta e das bermas mais cheias, os triângulos ficaram iguais ou abaixo em nove dos dez pontos. Subiram em `carro-gravilha`, porque a câmara fixa da ferramenta não usa o corte por sector.
 
 ## O que ficou aquém ou por verificar
 

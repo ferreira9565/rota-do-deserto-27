@@ -127,6 +127,8 @@ export class Session {
   private qa = new THREE.Quaternion();
   private qb = new THREE.Quaternion();
   private dustCol: THREE.Color;
+  /** Segundos quase parado: é quando recuperar pode fazer falta. */
+  private idle = 0;
   private smoke = new THREE.Color();
   private smokeAt = new THREE.Vector3();
   private rockDust = new THREE.Color('#b8a48c');
@@ -341,7 +343,7 @@ export class Session {
     let dust = 0;
     for (const w of sim.wheels) dust += w.dust / 4;
     const d = model.dirt;
-    d.value = Math.max(0.34, Math.min(1, d.value + sim.speed * dt * (dust / 4200 - (wet > 0.4 ? 0.03 : 0))));
+    d.value = Math.max(0.18, Math.min(1, d.value + sim.speed * dt * (dust / 4200 - (wet > 0.4 ? 0.03 : 0))));
   }
 
   private get mustStop() {
@@ -622,6 +624,9 @@ export class Session {
       const info = this.run
         ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'
         : [this.best !== null && `Melhor ${formatTime(this.best)}`, this.last !== null && `Última ${formatTime(this.last)}`].filter(Boolean).join('  ') || 'Primeira volta';
+      const kmh = sim.speed * 3.6;
+      this.idle = this.countdown <= 0 && kmh < 8 ? this.idle + dt : 0;
+      hud.offer({ pneus: kmh < 20, reparar: kmh < 8 && !!sim.damage.nextRepair(), recuperar: this.idle > 2 || (this.countdown <= 0 && this.near.dist > 25) });
       hud.update(sim, this.run?.time ?? this.lap!.time, info, dt);
       if (this.run) {
         hud.damage(sim.damage);

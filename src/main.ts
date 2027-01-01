@@ -7,6 +7,7 @@ import { loadBrands } from './vehicle/skin';
 import './ui/style.css';
 import { Sound } from './audio/sound';
 import { Input } from './core/input';
+import { bindTouch, panelScale } from './core/touch';
 import { DIFFICULTIES } from './data/difficulty';
 import { rivalsFor } from './data/rivals';
 import { STAGES, type StageData } from './data/stages';
@@ -55,6 +56,7 @@ async function boot() {
   const pacer = new Pacer();
   const post = new Post(renderer, matchMedia('(pointer: coarse)').matches ? (Math.min(opt.qualidade, 1) as Quality) : opt.qualidade);
   post.motion = opt.arrasto;
+  post.vivid = opt.cor;
   $('folha').innerHTML = '<h1>A carregar o deserto…</h1><div class="carga"><i id="carga"></i></div>';
   const brands = loadBrands();
   const assets = await loadAssets(renderer, (k) => {
@@ -68,7 +70,11 @@ async function boot() {
   let session: Session | null = null, state: 'menu' | 'drive' | 'pause' = 'menu', busy = false;
   let kind: Kind = 'rali', rally: Rally | null = save.loadRally(), stage: StageData = STAGES.find((s) => s.id === '5')!, onDone: SessionOpts['onFinish'], place: 'circuito' | 'testes' = params.has('testes') ? 'testes' : 'circuito';
 
+  const release = bindTouch(input);
   const resize = () => {
+    const { e, m } = panelScale(innerWidth, innerHeight, touch, opt.painel), css = document.documentElement.style;
+    css.setProperty('--e', e.toFixed(3));
+    css.setProperty('--m', `${m.toFixed(0)}px`);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * (opt.dinamica ? pacer.scale : 1));
     renderer.setSize(innerWidth, innerHeight, false);
     if (!session) return;
@@ -101,7 +107,7 @@ async function boot() {
       terrain: train ? (place === 'testes' ? new TestTrack() : new TrainingTerrain()) : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
       best: train ? save.best(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`) : null, onLap: (t) => save.record(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
-    const noise = sound.prepare(o.spec);
+    const noise = sound.prepare(o.spec).catch((e) => console.warn('Som por preparar', e));
     // as texturas da região só se descarregam quando a etapa as pede; se falharem, ficam as anteriores
     await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
     // sem modelo joga-se com um bloco, e tenta-se outra vez na etapa seguinte
@@ -119,6 +125,7 @@ async function boot() {
 
   const setState = (s: typeof state) => {
     state = s;
+    release();
     $('menu').hidden = s === 'drive';
     $('hud').hidden = s === 'menu';
     $('toque').hidden = !(s === 'drive' && touch);
@@ -185,6 +192,11 @@ async function boot() {
     wire('o-dinamica', (e) => {
       opt.dinamica = e.checked;
       pacer.reset();
+      resize();
+    });
+    wire('o-cor', (e) => (post.vivid = opt.cor = Number(e.value)));
+    wire('o-painel', (e) => {
+      opt.painel = Number(e.value);
       resize();
     });
     wire('o-arrasto', (e) => (post.motion = opt.arrasto = e.checked));
@@ -364,17 +376,11 @@ async function boot() {
     else if (a === 'back') document.getElementById('b-voltar')?.click();
     else all[(i + (a === 'next' ? 1 : -1) + all.length) % all.length]?.focus();
   };
-  for (const b of document.querySelectorAll<HTMLElement>('#toque button')) {
-    const t = b.dataset.t as keyof typeof input.touch | undefined;
+  for (const b of document.querySelectorAll<HTMLElement>('#toque [data-a]'))
     b.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      if (t) {
-        input.touch[t] = true;
-        b.setPointerCapture(e.pointerId);
-      } else input.onAction(b.dataset.a as never);
+      input.onAction(b.dataset.a as never);
     });
-    if (t) for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, () => (input.touch[t] = false));
-  }
   $('roadbook').addEventListener('pointerdown', () => input.onAction('sync'));
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state === 'drive') pause();

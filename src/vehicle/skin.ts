@@ -21,6 +21,8 @@ const PLATE = new Set(['kharif', 'nortada', 'penedal', 'tamarix', 'duna', 'mare'
 const LOOSE = new Set(['roda', 'roda_longe', 'travao', 'braco_inf', 'braco_sup', 'amort_corpo', 'amort_haste', 'mola', 'semieixo', 'tirante', 'volante', 'braco_cima', 'antebraco', 'mao', 'longe1', 'longe2', 'eixo_f', 'eixo_t', 'feixe', 'garfo', 'garfo_baixo', 'balanca', 'guiador', 'perna_cima', 'perna_baixo', 'tronco', 'piloto_longe', ...PANELS]);
 const INSIDE = new Set(['interior', 'bancos', 'navegador', 'piloto', 'piloto_cabeca', 'ecra_dados', 'ecra_roadbook', 'ecra_nav']);
 /** Peças pequenas ou interiores cuja sombra não se vê. */
+/** Peças que levam amolgadelas, todas no referencial do carro. */
+const SHELL = new Set(['fora', 'longe1', 'longe2', ...PANELS]);
 const NO_SHADOW = new Set(['dentro', 'piloto_cabeca', 'volante', 'mao', 'braco_cima', 'antebraco', 'amort_haste', 'mola', 'tirante', 'travao']);
 /** Classe de desenho: tudo o que é simples partilha um só material, com a cor escolhida por vértice. */
 type Kind = 'simples' | 'pintura' | 'decalque' | 'vidro' | 'ecra';
@@ -197,11 +199,11 @@ function atlas(num: number, id: VehicleId): THREE.CanvasTexture {
 
 /** Cor, rugosidade, metal e verniz de cada material simples. */
 const LOOK: Record<string, [string, number, number, number?]> = {
-  carbono: ['#17181a', 0.42, 0, 0.6], plastico: ['#1b1b1b', 0.62, 0], borracha: ['#1a1917', 0.93, 0], aluminio: ['#b9b8b2', 0.38, 1], aco: ['#7d7c78', 0.34, 1],
-  jante: ['#26272a', 0.38, 0.85, 0.5], anel: ['#c8431c', 0.36, 0.7], laranja: ['#d9541c', 0.55, 0], mola_cor: ['#d9541c', 0.4, 0, 0.6], disco: ['#8d8b86', 0.3, 1],
+  carbono: ['#17181a', 0.36, 0, 0.95], plastico: ['#1b1b1b', 0.62, 0], borracha: ['#1a1917', 0.93, 0], aluminio: ['#c2c1bb', 0.27, 1], aco: ['#86857f', 0.26, 1],
+  jante: ['#2a2b2e', 0.28, 0.9, 0.85], anel: ['#c8431c', 0.28, 0.7, 0.6], laranja: ['#d9541c', 0.55, 0], mola_cor: ['#d9541c', 0.4, 0, 0.6], disco: ['#8d8b86', 0.3, 1],
   fato: ['#1f3c46', 0.92, 0], cinto: ['#a8281a', 0.85, 0], capacete: ['#efe5cf', 0.3, 0, 1], viseira: ['#0c0e10', 0.06, 0.6, 1], luva: ['#1d1c1b', 0.9, 0], painel: ['#181716', 0.95, 0], tecido: ['#232326', 1, 0],
   espuma: ['#46443f', 1, 0], gaiola: ['#b9b3a4', 0.45, 0], camurca: ['#151414', 1, 0], branco: ['#e9e4d6', 0.5, 0], espelho: ['#f2f2f2', 0.03, 1], azul: ['#2352a0', 0.5, 0], verde: ['#2e8b4a', 0.5, 0], vermelho: ['#b52218', 0.4, 0, 0.6],
-  mostrador: ['#e9e4d6', 0.5, 0], luz_aviso: ['#1c6b35', 0.3, 0], lona: ['#8d8672', 0.94, 0, 1], farol: ['#d5d8da', 0.08, 0.6, 1], otica: ['#eef1f2', 0.2, 0.55, 1], luz_travao: ['#8c0f0a', 0.15, 0, 1], luz_presenca: ['#8c0f0a', 0.15, 0, 1],
+  mostrador: ['#e9e4d6', 0.5, 0], luz_aviso: ['#1c6b35', 0.3, 0], lona: ['#8d8672', 0.94, 0, 1], farol: ['#d5d8da', 0.05, 0.7, 1], otica: ['#eef1f2', 0.2, 0.55, 1], luz_travao: ['#8c0f0a', 0.15, 0, 1], luz_presenca: ['#8c0f0a', 0.15, 0, 1],
 };
 /** O que muda de classe para classe. */
 const OWN: Partial<Record<VehicleId, Record<string, string>>> = { stock: { anel: '#1c1d1e', jante: '#1b1c1d', mola_cor: '#3a3d3c', painel: '#26272a' } };
@@ -235,6 +237,7 @@ export class Skin {
       m.receiveShadow = !see;
       if (see) m.renderOrder = 3;
       if (p.kind === 'decalque') m.renderOrder = 1;
+      m.userData.chapa = SHELL.has(n);
       g.add(m);
     }
     to.add(g);
@@ -281,13 +284,16 @@ export class Skin {
     return m;
   }
 
+  /** 1 só nas peças da carroçaria: rodas, suspensão e tripulação usam os mesmos materiais e não se amolgam. */
+  private uShell: N = T.uniform(0).onObjectUpdate(({ object }: { object: THREE.Object3D }) => (object.userData.chapa ? 1 : 0));
+
   /** Chapa amassada: os vértices perto de cada pancada recuam aos altos e baixos e a luz passa a mostrar as dobras. */
   private crumple(m: MeshStandardNodeMaterial) {
     if (!this.dents.length) return;
     const P: N = T.positionGeometry, list = T.uniformArray(this.dents, 'vec4'), fold = T.texture(noiseTexture(), P.xz.add(P.y.mul(0.7)).mul(0.3)).level(1).xy.toVar();
     let off: N = T.vec3(0), much: N = T.float(0);
     for (let i = 0; i < 4; i++) {
-      const d: N = list.element(i), far = P.sub(d.xyz).mul(T.vec3(1, 0.8, 1)).length().div(0.62), k = T.exp(far.mul(far).negate()).mul(d.w);
+      const d: N = list.element(i), far = P.sub(d.xyz).mul(T.vec3(1, 0.8, 1)).length().div(0.62), k = T.exp(far.mul(far).negate()).mul(d.w).mul(this.uShell);
       off = off.add(T.normalize(T.vec3(d.x, 0.001, d.z)).mul(k.negate()).mul(fold.x.mul(1.3).add(0.35)).add(T.vec3(0, k.mul(fold.y.sub(0.6)).mul(0.9), 0)));
       much = much.add(k);
     }
@@ -311,11 +317,11 @@ export class Skin {
       m.depthWrite = false;
       m.side = THREE.DoubleSide;
       m.colorNode = T.mix(T.vec3(0.012, 0.016, 0.017), this.uDirtCol, T.smoothstep(0.02, 0.4, dust));
-      m.roughnessNode = T.mix(0.03, 0.9, dust);
+      m.roughnessNode = T.mix(0.015, 0.9, dust);
       const fres = T.pow(T.normalView.dot(T.positionViewDirection).abs().oneMinus(), 4);
       // vidros escurecidos atrás dos bancos da frente, nos carros que os trazem
       const tint = this.rig.tinted === undefined ? T.float(0.16) : T.mix(0.16, 0.72, T.step(this.rig.tinted, P.z));
-      m.opacityNode = tint.add(fres.mul(0.55)).add(dust).clamp(0, 0.95);
+      m.opacityNode = tint.add(0.06).add(fres.mul(0.78)).add(dust).clamp(0, 0.96);
       m.aoNode = null;
       return m;
     }
@@ -324,20 +330,22 @@ export class Skin {
       m.colorNode = T.mix(base.mul(grain.mul(tone).add(1)), this.uDirtCol, g).mul(ao.mul(0.55).add(0.45));
       m.roughnessNode = T.mix(rough.add(grain.mul(0.12)), 0.95, g).clamp(0.03, 1);
       m.metalnessNode = metal.mul(g.oneMinus());
-      m.clearcoatNode = coat.mul(g.mul(1.6).oneMinus().clamp(0, 1));
-      m.clearcoatRoughnessNode = T.float(0.1).add(g.mul(0.5));
+      // pó fino não tapa o verniz: só onde a camada é grossa é que o brilho se perde
+      m.clearcoatNode = coat.mul(T.smoothstep(0.22, 0.72, g).oneMinus());
+      m.clearcoatRoughnessNode = T.float(0.035).add(g.mul(0.28)).add(grain.abs().mul(0.03));
     };
     const P: N = T.positionGeometry, speck = T.texture(noiseTexture(), P.xy.add(P.z).mul(3.7)).z.sub(0.5), F = T.float;
     if (name === 'pintura') {
       // numa pintura escura o mesmo pó nota-se muito mais
       const c = new THREE.Color(this.livery.base), dark = Math.max(c.r, c.g, c.b) < 0.08;
-      wear(this.paint(), F(0.4), F(0), F(1), F(dark ? 0.38 : 1), F(0.03), speck);
+      // a cor escura é metalizada, a clara é sólida; o brilho vem do verniz por cima
+      wear(this.paint(), F(dark ? 0.3 : 0.36), F(dark ? 0.45 : 0), F(1), F(dark ? 0.38 : 1), F(0.03), speck);
       return m;
     }
     if (name === 'decalque') {
       m.side = THREE.FrontSide;
       const t = T.texture(this.decals);
-      wear(t.rgb, F(0.4), F(0), F(0.8), F(1), F(0.03), speck);
+      wear(t.rgb, F(0.36), F(0), F(1), F(1), F(0.03), speck);
       m.opacityNode = t.a;
       m.transparent = true;
       m.depthWrite = false;

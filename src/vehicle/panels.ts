@@ -38,7 +38,7 @@ export class Panels {
     if (!e) return;
     const k = Math.min(half / Math.max(Math.abs(x), 1e-3), (z < 0 ? -front : rear) / Math.max(Math.abs(z), 1e-3));
     const d = this.dents.find((q) => q.w > 0 && Math.hypot(q.x - x * k, q.z - z * k) < 0.5) ?? this.dents[this.next++ % 4];
-    d.set(x * k, 0.45, z * k, Math.min(0.32, d.w * 0.7 + e * 0.022));
+    d.set(x * k, 0.45, z * k, Math.min(0.26, d.w * 0.7 + e * 0.02));
     for (const p of this.list) {
       if (p.gone) continue;
       const l = Math.hypot(p.mid.x, p.mid.z) || 1, toward = (p.mid.x * x + p.mid.z * z) / l;

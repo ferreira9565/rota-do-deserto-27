@@ -44,5 +44,5 @@ it('uma peça solta abana dentro da abertura da dobradiça', () => {
 it('as amolgadelas não passam do limite por mais que se bata', () => {
   const c = car();
   for (let i = 0; i < 40; i++) c.hit(20, 0, -1);
-  for (const d of c.p.dents) expect(d.w).toBeLessThanOrEqual(0.32);
+  for (const d of c.p.dents) expect(d.w).toBeLessThanOrEqual(0.26);
 });

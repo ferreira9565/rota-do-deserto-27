@@ -27,6 +27,8 @@ mkdirSync(out, { recursive: true });
     pg.on('pageerror', (e) => console.log(n, e.message));
     await pg.addInitScript((q) => localStorage.setItem('rd27.opcoes', JSON.stringify({ qualidade: q })), q);
     if (gpu) await pg.addInitScript(ecra);
+    // em software, desenhar o menu enquanto se espera custa um minuto por ponto
+    if (cam !== 'bivouac') await pg.addInitScript(() => { window.requestAnimationFrame = () => 0; });
     await pg.goto(`http://127.0.0.1:${process.env.PORTA ?? 4173}/?auto&s=${s}${gpu ? '' : '&webgl'}`);
     await pg.waitForSelector('#b-etapa', { timeout: 60000 });
     // o menu não precisa de se desenhar enquanto se espera

@@ -4,19 +4,12 @@
 <meta charset="utf-8">
 <title>Rota do Deserto 27</title>
 <meta name="claude:search" content="Jogo 3D de rally-raid no browser, em português. Conduz-se por etapas de deserto com roadbook, waypoints, danos e gestão do tempo total, de Portugal a Marrocos. Mostradores discretos e roadbook em papel sobre dunas e pistas com luz e materiais realistas. Projeto de fãs não oficial.">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 </head>
 <body>
 <canvas id="cena"></canvas>
 <div id="hud" hidden>
   <div id="volta"><span id="v-tempo">0:00,0</span><small id="v-info"></small>
-    <div id="danos">
-      <div><span>Suspensão</span><i class="est" id="d-susp"><u></u></i></div>
-      <div><span>Motor</span><i class="est" id="d-motor"><u></u></i></div>
-      <div><span>Direção</span><i class="est" id="d-dir"><u></u></i></div>
-      <div><span>Pneus</span><i class="est" id="d-p0"><u></u></i><i class="est" id="d-p1"><u></u></i><i class="est" id="d-p2"><u></u></i><i class="est" id="d-p3"><u></u></i></div>
-      <div><span id="d-sup"></span><b id="d-temp" hidden>Motor quente</b></div>
-    </div>
   </div>
   <div id="topo">
     <div id="rumo"><canvas id="bussola" width="560" height="76"></canvas><b id="p-cap">000°</b></div>
@@ -26,7 +19,16 @@
   <div id="grande"></div>
   <div id="legenda" aria-live="polite"></div>
   <canvas id="roadbook"></canvas>
-  <div id="chao"><b id="p-piso">Gravilha</b><span>Pneus <b id="p-pres">Média</b></span><span class="niveis"><s></s><s></s><s></s></span></div>
+  <div id="estado">
+    <div id="danos">
+      <div><span>Suspensão</span><i class="est" id="d-susp"><u></u></i></div>
+      <div><span>Motor</span><i class="est" id="d-motor"><u></u></i></div>
+      <div><span>Direção</span><i class="est" id="d-dir"><u></u></i></div>
+      <div><span>Pneus</span><i class="est" id="d-p0"><u></u></i><i class="est" id="d-p1"><u></u></i><i class="est" id="d-p2"><u></u></i><i class="est" id="d-p3"><u></u></i></div>
+      <div><span id="d-sup"></span><b id="d-temp" hidden>Motor quente</b></div>
+    </div>
+    <div id="chao"><b id="p-piso">Gravilha</b><span>Pneus <b id="p-pres">Média</b></span><span class="niveis"><s></s><s></s><s></s></span></div>
+  </div>
   <div id="mostrador"><canvas id="contarot" width="420" height="420"></canvas><em id="p-mud">1</em><b id="p-vel">0</b><i>km/h</i></div>
   <span id="zona" hidden></span>
   <div id="cavar" class="caixa" hidden>
@@ -43,9 +45,17 @@
   </div>
 </div>
 <div id="toque" hidden>
-  <div><button data-t="left" aria-label="Esquerda">◀</button><button data-t="right" aria-label="Direita">▶</button></div>
-  <nav><button data-a="camera">Câmara</button><button data-a="pressDown">Pneus −</button><button data-a="pressUp">Pneus +</button><button data-a="repair">Reparar</button><button data-a="recover">Recuperar</button><button data-a="pause">Pausa</button></nav>
-  <div><button data-t="brake">Travão</button><button data-t="gas">Gás</button></div>
+  <div id="t-topo">
+    <button data-a="pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <button data-a="camera" aria-label="Mudar de câmara"><svg viewBox="0 0 24 24"><path d="M3 7h4l1.6-2h6.8L17 7h4v12H3zm9 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z" fill-rule="evenodd"/></svg></button>
+  </div>
+  <div id="t-sitio">
+    <button data-a="recover" id="t-recuperar" hidden>Recuperar</button>
+    <button data-a="repair" id="t-reparar" hidden>Reparar</button>
+    <span id="t-pneus" hidden><button data-a="pressDown">Pneus −</button><button data-a="pressUp">Pneus +</button></span>
+  </div>
+  <div id="t-volante" aria-label="Volante: desliza o polegar"><svg viewBox="0 0 24 24"><path d="M15.5 4 6 12l9.5 8z"/></svg><i></i><svg viewBox="0 0 24 24"><path d="M8.5 4 18 12l-9.5 8z"/></svg></div>
+  <div id="t-pedais"><button data-t="hand">Travão de mão</button><button data-t="brake">Travão</button><button data-t="gas">Gás</button></div>
 </div>
 <main id="menu"><div class="folha" id="folha"><h1>Rota do Deserto 27</h1><p class="sub">A preparar o terreno…</p></div></main>
 <script type="module" src="/src/main.ts"></script>

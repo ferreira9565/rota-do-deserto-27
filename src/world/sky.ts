@@ -128,7 +128,11 @@ export class Sky {
       if (env) {
         // chão iluminado, visto de baixo nas superfícies que refletem
         const g = T.vec3(ground.r, ground.g, ground.b).mul(T.vec3(sunC.r, sunC.g, sunC.b).mul(this.dir.y / Math.PI).add(T.vec3(this.ambient.r, this.ambient.g, this.ambient.b))).mul(0.85);
-        c.assign(T.mix(g, c, T.smoothstep(-0.03, 0.02, d.y)));
+        // manchas no chão e uma linha de horizonte recortada: é o que dá desenho ao brilho da chapa
+        const spot = T.texture(noise, d.xz.div(d.y.negate().max(0.07)).mul(0.13)).level(0).x.sub(0.5).mul(1.1).add(1);
+        const ridge = T.texture(noise, T.normalize(d.xz).mul(0.31)).level(0).x.sub(0.32).max(0).mul(0.11);
+        c.assign(T.mix(g.mul(spot), c, T.smoothstep(-0.008, 0.008, d.y.sub(ridge))));
+        c.mulAssign(T.smoothstep(0, 0.05, d.y.sub(ridge.mul(0.4)).abs()).mul(0.55).add(0.45));
       }
       return c;
     })();

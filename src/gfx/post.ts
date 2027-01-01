@@ -32,6 +32,11 @@ export class Post {
   /** Defeitos de objetiva: cantos escuros e grão, 0 a 1. */
   readonly uLens: N = T.uniform(1);
   private uGrain: N = T.uniform(0);
+  /** Cor e contraste da revelação: 0 contido, 0,5 de origem, 1 muito vivo. */
+  private uVivid: N = T.uniform(0.5);
+  set vivid(v: number) {
+    this.uVivid.value = v;
+  }
   /** Contagem de todo o fotograma, com sombras e passos de ecrã. */
   readonly stats = { tris: 0, calls: 0 };
 
@@ -77,13 +82,17 @@ export class Post {
     const glow: N = bloom((high ? c : col) as never, 0.13, 0.6, 1.7);
     this.free.push(() => glow.dispose(), () => sp.dispose());
     const hdr = T.max(c.rgb.add(glow.rgb), 0).mul(this.uExp).mul(1.14);
-    // revelação: contraste firme, sombras frias, luzes quentes e cor contida, como numa reportagem de ralis
+    // revelação: negros fundos, contraste forte e cores vivas; a curva AgX sozinha sai lavada
     const grade = T.Fn(([x]: N[]) => {
       const o = x.toVar();
-      o.assign(T.mix(o, o.mul(o).mul(T.float(3).sub(o.mul(2))), 0.62));
-      const l = T.luminance(o).toVar();
-      o.assign(T.mix(T.vec3(l), o, T.mix(T.float(0.86), T.float(1.02), l)));
-      o.mulAssign(T.mix(T.vec3(0.95, 1.0, 1.07), T.vec3(1.035, 1.0, 0.95), T.smoothstep(0.08, 0.7, l)));
+      const v = this.uVivid;
+      o.assign(o.sub(v.mul(0.05)).div(T.float(1).sub(v.mul(0.08))).clamp(0, 1));
+      o.assign(T.mix(o, o.mul(o).mul(T.float(3).sub(o.mul(2))), T.mix(T.float(0.5), T.float(1.3), v)).clamp(0, 1));
+      // satura mais o que está baço do que o que já tem cor, para nada ficar fluorescente
+      const l = T.luminance(o).toVar(), has = T.max(o.r, T.max(o.g, o.b)).sub(T.min(o.r, T.min(o.g, o.b)));
+      const more = T.mix(T.float(-0.12), T.float(0.6), v).mul(T.mix(T.float(1), T.float(0.45), has.mul(1.4).clamp(0, 1)));
+      o.assign(T.mix(T.vec3(l), o, more.add(1)).max(0));
+      o.mulAssign(T.mix(T.vec3(0.97, 1.0, 1.05), T.vec3(1.03, 1.0, 0.965), T.smoothstep(0.08, 0.7, l)));
       // a objetiva escurece nos cantos
       const q = T.screenUV.sub(0.5).mul(T.vec2(1.05, 0.9));
       return o.mul(T.float(1).sub(T.smoothstep(0.1, 0.62, q.dot(q).mul(1.35)).mul(this.uLens).mul(0.2))).clamp(0, 1);
@@ -107,6 +116,11 @@ export class Post {
     this.beauty = null;
   }
 
+  private filter = '';
+  private look(f: string) {
+    if (f !== this.filter) this.r.domElement.style.filter = this.filter = f;
+  }
+
   /** Esquece a cena anterior antes de ela ser destruída. */
   reset(exposure: number) {
     this.release();
@@ -124,7 +138,11 @@ export class Post {
       this.release();
       r.toneMappingExposure = this.exposure;
       r.render(scene, cam);
+      // sem passos de ecrã, a cor e o contraste ficam a cargo do browser
+      const v = this.uVivid.value;
+      this.look(`contrast(${(1 + v * 0.32).toFixed(2)}) saturate(${(1 + v * 0.36).toFixed(2)})`);
     } else {
+      this.look('');
       this.build(scene, cam);
       // meio obturador a 60 imagens por segundo, seja qual for o ritmo
       this.uBlur.value = Math.min(1, 0.5 / (60 * Math.max(dt, 1 / 240)));
