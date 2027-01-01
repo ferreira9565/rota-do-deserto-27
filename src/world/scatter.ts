@@ -174,7 +174,7 @@ export class Scatter {
     m.normalNode = T.normalize(n.add(v.mul(T.float(0.25).sub(n.dot(v)).max(0))));
     // sombra com o mesmo recorte, lida sempre com detalhe
     m.maskShadowNode = T.texture(map).level(1).a.greaterThan(0.42);
-    m.emissiveNode = t.rgb.mul(T.vertexColor().rgb).mul(T.vec3(1.15, 1.2, 0.5)).mul(T.dot(T.normalize(T.positionWorld.sub(T.cameraPosition)), this.uSun).max(0).pow(3).add(0.07)).mul(this.uBack);
+    m.emissiveNode = leaf.mul(T.vertexColor().rgb).mul(T.vec3(1.15, 1.2, 0.5)).mul(T.dot(T.normalize(T.positionWorld.sub(T.cameraPosition)), this.uSun).max(0).pow(3).add(0.07)).mul(this.uBack);
     if (sway) this.sway(m, sway);
     return m;
   }
@@ -260,7 +260,7 @@ export class Scatter {
         const s = 0.8 + b * 1, y = t.height(x, z) - 0.04, w = v * 1.05;
         for (const q of [2, 3, 5]) put(q, x, y, z, s, s, rot, w, w, w);
       } else if (a < dr + grav * 0.01 + firm * 0.01) put(4, x, t.height(x, z) - 0.02, z, 0.7 + b, 0.7 + b, rot, 1, 0.97, 0.92);
-      else if (a > 1 - (grav * 0.4 + stone * 0.8 + firm * 0.05) * Math.min(1.2, F.stones)) stone1(x, z, 0.09 + b * b * 0.26, rot, v);
+      else if (a > 1 - (grav * 0.4 + stone * 0.8 + firm * 0.05 * Math.max(1, F.stones)) * Math.min(1.2, F.stones)) stone1(x, z, 0.09 + b * b * 0.26, rot, v);
     }
     // estevas e moitas em manchas, fora da areia solta e da pista
     for (const [n, tint] of [['esteva', null], ['moita', this.moita]] as const) {

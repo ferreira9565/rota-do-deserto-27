@@ -93,9 +93,9 @@ export class Dash {
       text('PARCIAL', L + 10, 142, 18, soft);
       text(km(d.part), L + 10, 176, 34);
       text('WP', R - 10, 64, 18, soft, 'right');
-      text(d.wp, R - 10, 98, 34, '#fff', 'right');
+      text(d.wp, R - 10, 98, d.wp.length > 4 ? 26 : 34, '#fff', 'right');
       text('PENAL.', R - 10, 142, 18, soft, 'right');
-      text(d.penalty ? `+${d.penalty}` : '0', R - 10, 176, 34, d.penalty ? YELLOW : '#fff', 'right');
+      text(d.penalty ? `+${d.penalty}` : '0', R - 10, 176, d.penalty > 99 ? 26 : 34, d.penalty ? YELLOW : '#fff', 'right');
     }
     text(String(d.kmh), mid + 8, 122, 62, '#fff', 'right', 800);
     text('KM/H', mid + 8, 154, 21, soft, 'right');

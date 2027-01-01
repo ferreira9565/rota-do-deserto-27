@@ -96,15 +96,15 @@ export const REGIONS: Record<Region, Palette> = {
   },
   // dunas alaranjadas sobre o reg negro
   merzouga: {
-    ...T, ground: ['#6e5646', '#4a403b', '#c77f45', '#e08a3c', '#df7c2f', '#5a4536'], groundAlt: ['#594539', '#3a3330', '#b56f3a', '#ea9a4c', '#cb6425', '#4c3a2e'],
-    mark: '#c08a58', slope: '#6b4636', dust: '#dd9a5a', grass: '#9b8f4a', bush: '#6f7038', stone: '#4c413b', clouds: 0.3, peaks: 0.55, heavy: 0.3, meadow: 0.08, meadowTint: '#c9a25c',
+    ...T, ground: ['#6e5949', '#4c433e', '#c28a5b', '#d9965a', '#d68c50', '#5c4a3c'], groundAlt: ['#5a4a3f', '#3c3633', '#af7a4f', '#e2a66c', '#c0774a', '#4e3e33'],
+    mark: '#bd9066', slope: '#6b4b3c', dust: '#d9a26c', grass: '#9b8f4a', bush: '#6f7038', stone: '#4c413b', clouds: 0.3, peaks: 0.55, heavy: 0.3, warm: 0.55, meadow: 0.08, meadowTint: '#c9a25c',
     layers: [6, 1, 2, 3, 4], strata: 0.9,
     flora: { tree: 'acacia', esteva: 0, moita: 0.5, moitaTint: '#b3a877', grass: 1, dry: 1, stones: 1.5 },
   },
   // vale do Drâa e Erg Chegaga: bege rosado, serras castanhas
   chegaga: {
     ...T, ground: ['#8d7a66', '#6d6056', '#b3926d', '#c09a70', '#c29a6e', '#5f4f41'], groundAlt: ['#7b6a5a', '#574d45', '#a38465', '#cba67c', '#b48a60', '#54463a'],
-    mark: '#b89c7a', slope: '#6b594a', dust: '#c9ab86', grass: '#a3966a', stone: '#8d7a68', clouds: 0.4, peaks: 0.8, heavy: 0.42, meadow: 0.16, meadowTint: '#c7a468', dustiness: 0.9, visibility: 6000,
+    mark: '#b89c7a', slope: '#6b594a', dust: '#c9ab86', grass: '#a3966a', stone: '#8d7a68', clouds: 0.4, peaks: 0.8, heavy: 0.42, warm: 0.7, meadow: 0.16, meadowTint: '#c7a468', dustiness: 0.9, visibility: 6000,
     strata: 0.7,
     flora: { tree: 'acacia', esteva: 0, moita: 0.5, moitaTint: '#b6ab84', grass: 1, dry: 1, stones: 1 },
   },
@@ -128,15 +128,15 @@ export const REGIONS: Record<Region, Palette> = {
 /** O que distingue cada etapa do Saara Ocidental: todas têm a mesma região e, sem isto, confundiam-se. */
 const STAGE: Record<string, Partial<Omit<Palette, 'flora'>> & { flora?: Partial<Flora> }> = {
   // hamada de Assa: laje e pedra solta escurecida pelo sol, céu a abrir
-  '7': { ground: ['#a8967c', '#82735f', '#c9b48c', '#d8c298', '#d6ba88', '#bda981'], slope: '#7a6852', heavy: 0.62, light: 1.1, layers: [0, 7, 2, 3, 4], flora: { stones: 2.4, moita: 1.1 } },
+  '7': { ground: ['#a8967c', '#82735f', '#bfab86', '#d8c298', '#d6ba88', '#bda981'], groundAlt: ['#8f7f69', '#6f6353', '#a89673', '#cfb88a', '#c9ad7c', '#b09c76'], slope: '#7a6852', heavy: 0.62, light: 1.1, layers: [0, 7, 2, 3, 4], flora: { stones: 4, moita: 1 } },
   // areia clara em toda a volta, céu quase limpo
-  '8': { ground: ['#d3c4a0', '#b3a389', '#e6d4ab', '#eddbb2', '#ead0a0', '#d3c096'], heavy: 0.24, clouds: 0.35, light: 1.3, flora: { stones: 0.6, moita: 0.9 } },
-  // dunas e pistas, dia baço
-  '9': { heavy: 0.4, clouds: 0.75, dustiness: 1.1, visibility: 3600, flora: { stones: 1.5 } },
+  '8': { ground: ['#d3c4a0', '#b3a389', '#e6d4ab', '#eddbb2', '#ead0a0', '#d3c096'], groundAlt: ['#c6b690', '#a8987e', '#dccaa0', '#f0e0bb', '#dfc493', '#cbb78c'], heavy: 0.24, clouds: 0.35, light: 1.3, flora: { stones: 0.6, moita: 0.9 } },
+  // dunas e pistas; o sol de lado é que desenha a ondulação da areia
+  '9': { ground: ['#b7a78c', '#92836f', '#ddc9a0', '#e8d5ab', '#e6cb9a', '#cfbb92'], sunAzimuth: 178, sunElevation: 15, light: 1.1, warm: 0.3, heavy: 0.4, clouds: 0.4, dustiness: 1.1, visibility: 3600, flora: { stones: 1.5 } },
   // manhã de neblina no planalto de Smara, chão mais cinzento
   '10': { ground: ['#b3a48c', '#8f8270', '#d3c3a0', '#e2cfa8', '#dec59a', '#c6b591'], heavy: 0.3, clouds: 0.25, dustiness: 1.5, visibility: 3000, light: 1.15, warm: 0.3, flora: { stones: 1.6, moita: 2.2 } },
   // costa: luz fria do Atlântico
-  '11': { heavy: 0.56, warm: 0.3, light: 1.15 },
+  '11': { heavy: 0.56, warm: 0.3, light: 1.15, dust: '#e6cfa2' },
 };
 
 /** Paleta da etapa: região mais rumo e altura do sol. */

@@ -102,7 +102,7 @@ export class Post {
       return o.mul(T.float(1).sub(T.smoothstep(0.1, 0.62, q.dot(q).mul(1.35)).mul(this.uLens).mul(0.2))).clamp(0, 1);
     });
     const ldr = T.vec4(grade(T.renderOutput(T.vec4(hdr, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb), 1);
-    const sharp: N = high ? sharpen(T.convertToTexture(ldr) as never, 0.45 as never) : fxaa(T.convertToTexture(ldr));
+    const sharp: N = high ? sharpen(T.convertToTexture(ldr) as never, 0.3 as never) : fxaa(T.convertToTexture(ldr));
     if (high) this.free.push(() => sharp.dispose());
     // grão de sensor: anda de fotograma para fotograma e nota-se mais nos meios-tons
     const seed = T.screenCoordinate.x.add(T.screenCoordinate.y.mul(1999)).add(this.uGrain), y = T.luminance(sharp.rgb);

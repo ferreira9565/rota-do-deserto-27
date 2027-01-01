@@ -244,7 +244,7 @@ function plaster(a: Assets, white: boolean) {
       const lift = v.div(0.82).add(big.x.sub(0.5).mul(0.5)), f = T.fract(lift), id = T.floor(lift), spot = T.texture(noise, uv.mul(0.16)), cell = u.div(1.9).add(T.hash(id.add(500)).mul(0.8));
       const joint = T.smoothstep(0.09, 0, T.min(f, f.oneMinus())).mul(T.smoothstep(0.36, 0.56, run.x)), hole = T.smoothstep(0.055, 0.035, T.vec2(T.fract(cell).sub(0.5).mul(1.9), f.sub(0.5).mul(0.82)).length()).mul(flat.oneMinus());
       const bare = T.smoothstep(0.56, 0.62, spot.z.mul(0.7).add(spot.y.mul(0.3))), straw = T.texture(noise, uv.mul(T.vec2(0.9, 2.4))).y.sub(0.5).mul(0.7);
-      wall.mulAssign(joint.mul(0.26).oneMinus().mul(T.hash(id.add(300)).sub(0.5).mul(0.14).add(1)).mul(hole.mul(0.6).oneMinus()));
+      wall.mulAssign(joint.mul(0.18).oneMinus().mul(T.hash(id.add(300)).sub(0.5).mul(0.14).add(1)).mul(hole.mul(0.6).oneMinus()));
       wall.assign(T.mix(wall, wall.mul(T.vec3(0.8, 0.74, 0.68)).mul(straw.add(1)), bare.mul(0.8)));
     }
     wall.assign(T.mix(wall, wall.mul(T.vec3(0.62, 0.47, 0.36)), dirt));

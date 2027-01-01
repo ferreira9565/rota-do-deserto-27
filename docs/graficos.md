@@ -159,11 +159,14 @@ O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: c�
 - **Pó e pedras:** cerca de três vezes mais pedras projetadas e pó mais duradouro, mas aberto à volta do carro.
 - **Revelação:** negros fundos, contraste forte, cor viva mas contida, cantos um pouco escuros, nitidez e grão de sensor. O cursor **Cor e contraste**, nas Opções, vai de quase neutro a muito vivo.
 - **Brilhos:** o pó fino deixou de tapar o verniz, que ficou mais polido; as cores escuras passaram a metalizadas; jantes, metais, faróis e vidros refletem mais. O reflexo ganhou linha de horizonte e manchas de chão, que é o que dá desenho à chapa.
+- **Uma etapa, um ar:** chão, pedra, nuvens e poeira próprios em cada especial do Saara (`STAGE` em `src/world/palette.ts`), claridade e calor da imagem por região, e o Alto Atlas só do lado sul.
+- **Costa:** a linha de água e o pé da falésia acompanham a pista na etapa 11.
+- **Aldeias de taipa:** fiadas, furos das traves e reboco caído às manchas, em bege rosado.
 - **Carro sujo desde a partida**, mais nas embaladeiras, atrás das rodas e na traseira.
 - **Luz de princípio e fim de dia:** o rumo do sol continua a ser o da etapa, mas a altura fica entre 14° e 22°. Nuvens baixas com base carregada e bordos acesos, mais no Algarve e no Rekkam, poucas no deserto.
 - **Erva que fecha os campos** (`src/world/meadow.ts`): molhos de lâminas semeados aos poucos em volta da câmara, a ondular ao vento e a acender em contraluz. Só onde existe mesmo: Algarve, estepe de alfa do Rekkam e planície de Marraquexe. No Saara há tufos ralos.
 - **Afloramentos:** penedos grandes encostados uns aos outros, com colisão e sempre afastados da pista.
-- **Lama:** salpicos de bordo vivo em baixo, atrás e à volta das rodas.
+- **Lama:** salpicos em baixo, atrás e à volta das rodas, a desfazerem-se com a distância.
 - **Indicações:** refeitas à maneira da transmissão de uma prova. Em cima ao centro, distância à próxima nota, bússola e rumo; por baixo, as duas notas seguintes em pictogramas. À esquerda, a barra da etapa com os waypoints. À direita, tempo e classificação ao ritmo atual. Em baixo ao centro, o painel do carro: distâncias, velocidade, mudança, rotação, travão e gás, avarias, temperatura e pneus. Uma baliza marca o waypoint na paisagem, com a mesma regra de distância da antiga seta. O roadbook em papel continua no interior dos carros, e no ecrã com a tecla B ou nas Opções. O tamanho segue o do ecrã, e em ecrãs muito largos tudo se aproxima do centro.
 - **Menus:** o jogo abre numa oficina em 3D (`src/game/garage.ts`), com cena e luz próprias: lâmpadas de teto, portão aberto para as dunas, pneus, ferramenta e marcas no chão. O veículo escolhido fica ao centro e roda ao arrastar. Lista à esquerda, ficha à direita, faixa de veículos em baixo e, no cabeçalho, o rali em curso com posição e tempo. O bivouac passa-se na mesma oficina, com o carro tão sujo quanto gasto. O arranque deixou de preparar uma etapa só para servir de fundo.
 - **Revisor:** `ferramentas/revisor.cjs` tira duas imagens por especial e reprova as que saem dos limites de luz, cor, triângulos ou arrumação das indicações. O limite de saturação, 0,62, é o valor mais alto medido nas imagens de referência. O juízo sobre a paisagem é de um agente à parte, `.claude/agents/revisor-etapas.md`.
@@ -181,6 +184,28 @@ O primeiro apareceu ao fazer a ferramenta; os outros quatro são do revisor inde
 5. **Etapas do Saara todas iguais, e uma Plage Blanche sem mar à vista.** Cada etapa da 7 à 11 tem agora chão, pedra, nuvens e ar próprios, e a claridade é pedida por região. Na 11, a linha de água acompanha a pista a uns 40 m e a falésia fica do outro lado.
 
 Também corrigido, da mesma revisão: palmeiras no Rekkam, estevas em flor em janeiro, sol desenhado por cima das nuvens, pedrinhas claras no céu, folhas negras em contraluz, casas de taipa lisas e cor de laranja, neve fora do Alto Atlas, terra de Marraquexe demasiado vermelha e números colados na barra da etapa.
+
+## Revisão das etapas
+
+`ferramentas/revisor.cjs` mede; o agente `revisor-etapas` olha. Duas imagens por especial, 960 × 540, qualidade alta. Na primeira leitura houve 1 aprovada, 10 com reservas e 2 reprovadas. Na segunda, depois das correções:
+
+| Etapa | Medidas | Olhar | O que ainda se nota |
+| --- | --- | --- | --- |
+| P | passa | aprovada | não há alfarrobeiras |
+| 1 | passa | aprovada | copa escura em contraluz |
+| 2 | passa | aprovada | algumas pedras claras de mais |
+| 3 | passa | aprovada | riscos escuros na pista, em baixo |
+| 4 | passa | com reservas | a mesa tem perfil redondo, sem escarpa |
+| 5 | passa | aprovada | |
+| 6 | passa | aprovada | |
+| 7 | passa | com reservas | pouca pedra solta para hamada |
+| 8 | passa | com reservas | segunda metade vazia, parecida com a 7 |
+| 9 | passa | com reservas | areia lisa, pouco relevo |
+| 10 | passa | aprovada | moita quase negra |
+| 11 | passa | com reservas | falta areia molhada a brilhar |
+| 12 | passa | com reservas | neve do Atlas às manchas |
+
+Depois desta segunda leitura ainda se mexeu na 1, 4, 7, 8, 9, 11 e 12: pedra solta, chão mais claro, sol de lado na 9, neve com sombra azulada e areia de Merzouga menos vermelha. Voltaram a passar nas medidas, mas o agente não as voltou a julgar.
 
 ## Desempenho
 

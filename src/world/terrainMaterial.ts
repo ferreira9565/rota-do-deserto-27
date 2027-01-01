@@ -125,7 +125,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     // ondulação do vento: crista viva a favor, três tamanhos, some quando deixa de caber num píxel
     const loose = soft.add(hard.mul(0.35)).mul(lee.oneMinus()).mul(steep.oneMinus()).mul(broken.oneMinus()).toVar();
     const dir = T.vec2(WIND[0], WIND[1]), along = P.xz.dot(dir), rip = T.vec2(0).toVar(), ripH = T.float(0).toVar();
-    for (const [len, amp, warp, seed] of [[0.115, 0.2, 1.5, 0], [0.19, 0.16, 1.9, 0.37], [1.7, 0.028, 0.4, 0.71]] as const) {
+    for (const [len, amp, warp, seed] of [[0.115, 0.2, 1.5, 0], [0.19, 0.16, 1.9, 0.37], [1.7, 0.05, 0.4, 0.71]] as const) {
       const ph = along.div(len).add(mid.y.mul(warp * 9)).add(fine.y.mul(warp)).add(seed).toVar();
       const keep = T.smoothstep(0.42, 0.12, T.fwidth(along).div(len)).mul(len < 1 ? T.smoothstep(seed ? 0.35 : 0.62, seed ? 0.62 : 0.35, fine.z.mul(0.5).add(wide.w.mul(0.5))) : 1);
       const f = T.fract(ph), sl = T.mix(T.float(-0.55), T.float(1.25), T.smoothstep(0.6, 0.74, f).mul(T.smoothstep(1, 0.93, f)));

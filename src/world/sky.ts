@@ -132,8 +132,11 @@ export class Sky {
             const rock = T.vec3(ground.r, ground.g, ground.b).mul(sunC.r * 0.09).toVar();
             if (pal.snow && i === 0) {
               // Alto Atlas: neve acima de meia encosta, rasgada pelas arestas
-              const line = T.texture(noise, q.mul(23)).level(0).x.sub(0.5).mul(0.02), s = T.smoothstep(0.03, 0.042, d.y.add(line)).mul(T.smoothstep(0.34, 0.6, T.texture(noise, q.mul(41).add(d.y.mul(9))).level(0).y));
-              rock.assign(T.mix(rock, T.vec3(sunC.r, sunC.g, sunC.b).mul(0.2), s));
+              // neve rasgada nas duas direções da encosta; branca do lado do sol, azulada nas faces em sombra
+              const face = T.vec2(T.atan(d.x, d.z), d.y.mul(1.35)), n = T.texture(noise, face.mul(2.6)).level(0), f = T.texture(noise, face.mul(9.5)).level(0);
+              const s = T.smoothstep(0.024, 0.046, d.y.add(n.x.sub(0.5).mul(0.05)).add(f.y.sub(0.5).mul(0.018))).mul(T.smoothstep(0.3, 0.46, f.x.mul(0.6).add(n.z.mul(0.4)))).mul(0.92);
+              const lit = T.smoothstep(0.43, 0.57, n.y.mul(0.5).add(f.z.mul(0.5))), cold = T.luminance(T.vec3(sunC.r, sunC.g, sunC.b));
+              rock.assign(T.mix(rock.mul(T.vec3(0.78, 0.86, 1.1)).mul(lit.mul(0.5).add(0.7)), T.mix(T.vec3(0.62, 0.74, 1).mul(cold.mul(0.095)), T.vec3(1, 0.96, 0.9).mul(cold.mul(0.18)), lit), s));
             }
             const far = this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)));
             c.assign(T.mix(c, T.mix(far, rock, T.float(i === 0 ? (pal.snow ? 0.46 : 0.24) : 0.4).mul(T.smoothstep(-0.004, 0.034, d.y))), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
