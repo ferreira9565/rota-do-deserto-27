@@ -22,6 +22,12 @@ import { cross, dot, mad, onPlane, rotate, v3, type Q4, type V3 } from './vec';
 /** Subpassos das peças rápidas (cubos, rodas, embraiagem) dentro de cada passo de 120 Hz. */
 const SUB = 4;
 
+/**
+ * Energia que pneu e chão perdem ao descomprimir: borracha, mais o chão que cede nas pancadas fortes, mais a areia.
+ * Sem isto, o pneu devolve a aterragem toda e o carro salta como uma bola.
+ */
+const LOSS = { rubber: 0.2, yield: 0.35, sand: 0.2 };
+
 /** Roda com inércia própria. */
 export class CarWheel extends Wheel {
   omega = 0;
@@ -294,6 +300,12 @@ export class CarSim implements Sim {
         blend(w.w, this.pressure, this.platesLeft > 0, w.patch);
         for (let k = 0; k < N_SURF; k++) this.surface[k] += w.w[k] / many;
       }
+      if (!c.hit) {
+        // alto demais para sentir o chão: a mola empurra na própria roda, e não no último sítio onde ela tocou
+        const o = rotate(q, w.x, top - w.len - radius, w.z);
+        c.point.x = pos.x + o.x; c.point.y = pos.y + o.y; c.point.z = pos.z + o.z;
+        c.normal.x = up.x; c.normal.y = up.y; c.normal.z = up.z;
+      }
       w.soft = w.patch.soft;
       w.dust = w.patch.dust;
       w.kp = w.patch.kp;
@@ -322,7 +334,9 @@ export class CarSim implements Sim {
           for (const d of c.d) {
             if (d === Infinity) continue;
             const pen = w.len + g.radius - (d + g.close * (k * h) + w.sink);
-            if (pen > 0) N += Math.max(0, (Math.min(pen, r * 0.34) * kt * (g.flat ? 0.5 : 1) + p.tyre.damping * (w.rate - g.close)) / 2);
+            if (pen <= 0) continue;
+            const shut = w.rate - g.close, loss = (LOSS.rubber + LOSS.yield * Math.min(1, pen / (r * 0.28)) + LOSS.sand * w.soft) * Math.tanh(shut / 0.25);
+            N += Math.max(0, (Math.min(pen, r * 0.34) * kt * (g.flat ? 0.5 : 1) * (1 + loss) + p.tyre.damping * shut) / 2);
           }
         }
         // o cubo só sente a mola e o pneu: o peso próprio já está na massa do corpo

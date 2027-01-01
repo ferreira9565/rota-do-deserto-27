@@ -4,7 +4,7 @@ import { loadAssets } from './gfx/assets';
 import { Post, type Quality } from './gfx/post';
 import { loadBrands } from './vehicle/skin';
 import './ui/style.css';
-import { EngineSound } from './audio/engineSound';
+import { Sound } from './audio/sound';
 import { Input } from './core/input';
 import { DIFFICULTIES } from './data/difficulty';
 import { rivalsFor } from './data/rivals';
@@ -60,7 +60,7 @@ async function boot() {
     const bar = document.getElementById('carga');
     if (bar) bar.style.width = `${Math.round(Math.min(1, k) * 100)}%`;
   });
-  const hud = new Hud(), sound = new EngineSound(), input = new Input();
+  const hud = new Hud(), sound = new Sound(), input = new Input();
   sound.volume = opt.som;
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('tatil', touch);
@@ -104,6 +104,7 @@ async function boot() {
     await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
     // sem modelo joga-se com um bloco, e tenta-se outra vez na etapa seguinte
     await assets.useCar(o.spec.id).catch((e) => console.warn('Modelo por carregar', e));
+    await sound.prepare(o.spec);
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
     post.reset(session.exposure);

@@ -12,7 +12,7 @@ Medido por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão m�
 | 100–0 km/h em gravilha | 60 a 80 m | 59,0 m | 70 m com ABS, 72 m sem |
 | Limite no círculo de 50 m | 55 a 68 km/h | 71 km/h | 60,5 km/h |
 | Rampa de 15° com travão, 60 s | não escorrega nem treme | fugia em marcha-atrás | menos de 0,01 mm |
-| Queda de 1 m | menos de 2 oscilações | 1 | 1,5 (−28, +7, −3 cm) |
+| Queda de 1 m | menos de 2 oscilações | 1 | nenhuma (−23 cm e assenta; antes −28, +7, −3) |
 | Duna mole | pressão baixa com balanço sobe; alta e parado atasca | passa | passa |
 | 30, 60 e 144 fps | igual | não testado | posição final idêntica, bit a bit |
 
@@ -23,7 +23,7 @@ Medido por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão m�
 | `clock.ts` | 120 passos por segundo e fração para interpolar o desenho |
 | `tyre.ts` | Curva com pico e queda, slip ratio e deriva na mesma elipse, sensível à carga. A carcaça deforma-se como uma mola: é isso que segura o carro parado |
 | `contact.ts` | 10 amostras por roda, em duas filas de cinco |
-| `suspension.ts` | Mola progressiva, amortecimento diferente a comprimir e a estender, mais firme no fundo do curso, batente |
+| `suspension.ts` | Mola progressiva, amortecimento diferente a comprimir e a estender, mais firme no fundo do curso (quatro vezes mais a estender), batente. A estender, o amortecedor pode puxar a roda do chão |
 | `engine.ts`, `transmission.ts` | Binário, ralenti, travão-motor, embraiagem, caixa de 6, três autoblocantes |
 | `ground.ts`, `ruts.ts` | Aderência por piso, afundamento, resistência e sulcos |
 | `steering.ts` | Ângulo máximo por velocidade, Ackermann, alinhamento com o volante solto |

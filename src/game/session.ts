@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { EngineSound } from '../audio/engineSound';
+import type { Sound } from '../audio/sound';
 import { CameraRig, CAMERAS } from '../core/cameras';
 import type { Action, Input } from '../core/input';
 import type { Difficulty } from '../data/difficulty';
@@ -130,11 +130,11 @@ export class Session {
   private heavyTint = new THREE.Color();
   private spray = new THREE.Color('#e4eeee');
 
-  static async create(o: SessionOpts, hud: Hud, sound: EngineSound, input: Input) {
+  static async create(o: SessionOpts, hud: Hud, sound: Sound, input: Input) {
     return new Session(o, hud, sound, input, await PhysicsWorld.create(o.terrain));
   }
 
-  private constructor(private o: SessionOpts, private hud: Hud, private sound: EngineSound, private input: Input, phys: PhysicsWorld) {
+  private constructor(private o: SessionOpts, private hud: Hud, private sound: Sound, private input: Input, phys: PhysicsWorld) {
     const { terrain, palette, spec } = o, track = terrain.track;
     this.phys = phys;
     this.stage = terrain instanceof StageTerrain ? terrain : null;
@@ -615,7 +615,7 @@ export class Session {
       model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, gearLabel(sim));
     }
     this.telemetry?.update(dt);
-    this.sound.update(sim, state !== 'drive', this.storm);
+    this.sound.update(sim, state !== 'drive', this.storm, rig.mode);
   }
 
   dispose() {

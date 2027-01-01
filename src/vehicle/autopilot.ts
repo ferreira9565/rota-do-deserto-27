@@ -20,8 +20,8 @@ export class Autopilot {
     const want = Math.atan2(aim.x - p.x, -(aim.z - p.z));
     let err = want - (car.heading * Math.PI) / 180;
     err = Math.atan2(Math.sin(err), Math.cos(err));
-    // de mota, a aderência também tem de segurar a inclinação: guarda-se mais margem em curva
-    const side = car.spec.bike ? BIKE.side : 4.6;
+    // de mota, a aderência também tem de segurar a inclinação; o camião sai largo de frente: guarda-se mais margem em curva
+    const side = car.spec.bike ? BIKE.side : car.spec.phys.mass.dry > 5000 ? 3.5 : 4.6;
     let vMax = (car.spec.bike ? BIKE.v : 34) * this.pace;
     for (let d = 0; d < 90; d += 8) {
       const k = Math.abs(track.curvature(this.s + d));

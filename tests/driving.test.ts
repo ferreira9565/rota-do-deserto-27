@@ -178,7 +178,8 @@ describe('condução do Ultimate', () => {
     for (const [id, q] of Object.entries(r)) {
       // o camião tem 4,3 m entre eixos: a mesma transferência de peso dá metade do ângulo
       expect(q.agacha).toBeGreaterThan(id === 'camiao' ? 0.7 : 1.5);
-      expect(q.mergulha).toBeLessThan(-1.2);
+      // sem ressalto, o mergulho já não passa do ângulo que a travagem dá
+      expect(q.mergulha).toBeLessThan(-1);
       expect(q.resposta).toBeGreaterThan(0.07);
       expect(q.resposta).toBeLessThan(0.35);
       expect(q.deriva).toBeLessThan(40);
