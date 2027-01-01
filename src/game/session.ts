@@ -38,6 +38,7 @@ import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
 import { Meadow } from '../world/meadow';
 import { Scatter } from '../world/scatter';
+import { sunDir } from '../world/terrainMaterial';
 import { Sky } from '../world/sky';
 import type { Assets } from '../gfx/assets';
 import type { WebGPURenderer } from 'three/webgpu';
@@ -174,9 +175,10 @@ export class Session {
     this.ground = new TerrainView(terrain, palette, o.assets, o.quality, this.stage?.sea ? SEA : undefined);
     this.scatter = new Scatter(terrain, palette, o.assets, o.quality);
     this.scatter.uSun.value.copy(this.sky.dir);
+    sunDir.value.copy(this.sky.dir);
     this.scatter.uBack.value = this.sky.sun.intensity * 0.09;
     this.meadow = new Meadow(terrain, palette, o.quality, this.sky.dir, this.sky.sun.intensity * 0.075);
-    this.dust = new Dust(o.assets.dust, o.quality > 0);
+    this.dust = new Dust(o.assets.dust, o.quality > 0, o.quality > 1);
     this.model = makeModel(spec, this.sim.hardpointY, playerLivery(spec.id), o.assets);
     this.debris = new Debris(this.scene, (x, z) => terrain.height(x, z));
     if (this.model.panels) this.model.panels.onShed = (g) => (this.sound.thump(0.3), this.debris.add(g, this.sim.body.linvel()));
@@ -257,6 +259,12 @@ export class Session {
 
   setAids(a: Aids) {
     if (this.sim instanceof CarSim) this.sim.aids = { ...a };
+  }
+
+  /** Liga ou desliga os danos, também a meio de uma etapa. */
+  setDamage(on: boolean) {
+    this.sim.damage.off = !on;
+    if (!on) this.cancelRepair();
   }
 
   private toggleTelemetry() {
@@ -378,8 +386,7 @@ export class Session {
       sim.place(p.x, p.z, p.dx, p.dz);
     } else sim.place(c.x, c.z, Math.sin(a), -Math.cos(a));
     this.sinceFall = 0;
-    sim.damage.parts.direcao = Math.min(1, sim.damage.parts.direcao + k);
-    sim.damage.parts.suspensao = Math.min(1, sim.damage.parts.suspensao + k);
+    if (!sim.damage.off) for (const p of ['direcao', 'suspensao'] as const) sim.damage.parts[p] = Math.min(1, sim.damage.parts[p] + k);
     this.fallen = 7;
     this.cancelRepair();
     this.hud.say('Queda! Levantas a mota: 7 segundos perdidos', 5, true);
@@ -457,7 +464,7 @@ export class Session {
   private emitDust(dt: number) {
     const v = this.sim.body.linvel(), go = Math.hypot(v.x, v.z), r = Math.random;
     // motor castigado: primeiro vapor branco, depois fumo escuro, a sair pela frente do capô
-    const hot = this.sim.damage.parts.motor - 0.5;
+    const hot = this.sim.damage.off ? 0 : this.sim.damage.parts.motor - 0.5;
     if (hot > 0) {
       const { front, half } = this.o.spec.body;
       for (let n = (5 + hot * 50) * dt; r() < n; n--) {
@@ -466,6 +473,7 @@ export class Session {
         this.dust.emit(at.x, at.y, at.z, v.x * 0.75 + (r() - 0.5) * 0.6, 1.2 + r(), v.z * 0.75 + (r() - 0.5) * 0.6, 0.9 + r() * 1.5, 1 + r() * 1.4, 0.16 + hot * 0.4, this.smoke);
       }
     }
+    const thick = [0.65, 0.85, 1][this.o.quality];
     for (const w of this.sim.wheels) {
       if (!w.grounded) continue;
       if (w.w[S.agua] > 0.4 && go > 2)
@@ -488,9 +496,9 @@ export class Session {
         this.dust.emit(c.x + (r() - 0.5) * 0.3, c.y + 0.06, c.z + (r() - 0.5) * 0.3, v.x * k - uz * out, 1.1 + r() * (1.4 + go * 0.09 + work * 0.35), v.z * k + ux * out, 0.45 + r() * (0.5 + go * 0.022), 0.4 + r() * 0.55, 0.42 + 0.34 * curtain, this.heavyTint, 0.8);
       }
       // pó fino: alarga, apanha o sol e fica a pairar com o vento
-      for (let n = Math.min(4, (go * 0.95 + work * 3.5) * w.dust * dt); r() < n; n--) {
+      for (let n = Math.min(5, (go * 1.15 + work * 4) * w.dust * thick * dt); r() < n; n--) {
         const k = 0.04 + r() * 0.2;
-        this.dust.emit(c.x + (r() - 0.5) * 0.5, c.y + 0.25, c.z + (r() - 0.5) * 0.5, v.x * k + (r() - 0.5) * 1.8, 0.5 + r() * 1.5 + work * 0.14, v.z * k + (r() - 0.5) * 1.8, 1.3 + go * 0.085 + r() * 2.4, 2.2 + r() * 3.8, 0.2 + 0.14 * r(), this.tint);
+        this.dust.emit(c.x + (r() - 0.5) * 0.5, c.y + 0.25, c.z + (r() - 0.5) * 0.5, v.x * k + (r() - 0.5) * 1.8, 0.5 + r() * 1.5 + work * 0.14, v.z * k + (r() - 0.5) * 1.8, 1.4 + go * 0.095 + r() * 2.6, 2.6 + r() * 4.6, 0.27 + 0.18 * r(), this.tint);
       }
     }
   }

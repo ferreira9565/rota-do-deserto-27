@@ -3,7 +3,7 @@ import { NodeMaterial } from 'three/webgpu';
 import { dustMrt } from '../gfx/motion';
 import { T, type N } from '../gfx/tsl';
 
-const MAX = 3000;
+const MAX = 4200;
 /** Opacidade acima de 1 marca uma pedrinha ou torrão: opaco, pequeno e com peso. */
 export const PEBBLE = 2;
 
@@ -13,6 +13,8 @@ export const PEBBLE = 2;
  */
 export class Dust {
   readonly points: THREE.Mesh;
+  /** Só existe para o sol: as mesmas nuvens, viradas para ele e crivadas conforme a densidade. */
+  readonly shadow: THREE.Mesh;
   /** Vento em m/s. */
   readonly wind = new THREE.Vector3(2.6, 0, 0.9);
   private pos = new Float32Array(MAX * 3);
@@ -27,13 +29,14 @@ export class Dust {
   private gpu = { a: new Float32Array(MAX * 4), b: new Float32Array(MAX * 4), c: new Float32Array(MAX * 4) };
   private geo = new THREE.InstancedBufferGeometry();
   private uSun: N = T.uniform(new THREE.Vector3(0, 1, 0));
+  private uWorld: N = T.uniform(new THREE.Vector3(0, 1, 0));
   private uLight: N = T.uniform(new THREE.Color(1, 1, 1));
   private uSky: N = T.uniform(new THREE.Color(1, 1, 1));
   /** Metros em que o pó se abre à frente da câmara. */
   readonly uClear: N = T.uniform(3.5);
   private fwd = new THREE.Vector3();
 
-  constructor(tex: [THREE.Texture, THREE.Texture], soft = true) {
+  constructor(tex: [THREE.Texture, THREE.Texture], soft = true, shade = true) {
     this.info.fill(1);
     const g = this.geo;
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -81,11 +84,21 @@ export class Dust {
     this.points = new THREE.Mesh(g, m);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
+    const c = new NodeMaterial(), s = T.normalize(this.uWorld), side = T.normalize(T.cross(T.vec3(0, 1, 0.01), s)), top = T.cross(s, side);
+    c.positionNode = A.xyz.add(side.mul(q.x).add(top.mul(q.y)).mul(A.w.mul(0.85)).mul(T.step(B.w, 1.5)));
+    const cell = T.floor(vq.mul(24)), grain = T.hash(cell.x.add(cell.y.mul(53)).add(vC.x.mul(1000)));
+    c.maskShadowNode = T.smoothstep(1, 0.15, vq.length()).mul(vB.w).mul(1.5).greaterThan(grain);
+    c.colorWrite = c.depthWrite = false;
+    this.shadow = new THREE.Mesh(g, c);
+    this.shadow.castShadow = shade;
+    this.shadow.frustumCulled = false;
+    if (shade) this.points.add(this.shadow);
   }
 
   /** Ordena de trás para a frente e prepara os dados de desenho. */
   aim(_h: number, cam: THREE.PerspectiveCamera, sun: THREE.Vector3, light: THREE.Color, power: number, sky: THREE.Color) {
     cam.updateMatrixWorld();
+    this.uWorld.value.copy(sun);
     this.uSun.value.copy(sun).transformDirection(cam.matrixWorldInverse);
     this.uLight.value.copy(light).multiplyScalar(power / Math.PI);
     this.uSky.value.copy(sky);
@@ -128,6 +141,7 @@ export class Dust {
   dispose() {
     this.geo.dispose();
     (this.points.material as THREE.Material).dispose();
+    (this.shadow.material as THREE.Material).dispose();
   }
 
   update(dt: number) {

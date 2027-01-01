@@ -6,6 +6,10 @@ import { T, type N } from '../gfx/tsl';
 
 /** Metros por repetição de cada camada: gravilha, pedra, areia dura, areia fina, pista. */
 const TILE = [3.1, 4.3, 2.6, 1.7, 3.6];
+/** Relevo de cada camada (m), visto em paralaxe perto do carro: as pedras tapam o que está atrás e fazem sombra. */
+const DEEP = [0.055, 0, 0.022, 0, 0.034];
+/** Direção do sol, partilhada por todos os chãos da cena. */
+export const sunDir: N = T.uniform(new THREE.Vector3(0, 1, 0));
 /** Vento dominante: o mesmo que dá forma às dunas. */
 const WIND = [0.94, 0.34];
 
@@ -80,6 +84,30 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const col = T.vec3(0).toVar(), nrm = T.vec2(0).toVar(), rough = T.float(0).toVar(), occ = T.float(0).toVar(), sum = T.float(1e-4).toVar(), side = T.vec3(0).toVar();
     const gx = T.dFdx(P).toVar(), gy = T.dFdy(P).toVar();
     const tinted = T.float(0).toVar(), lee = g.lee.max(0);
+    // perto do carro o chão tem fundo: desce-se pelo relevo ao longo do olhar, e depois sobe-se até ao sol à procura de quem faça sombra.
+    // Faz-se uma só vez, para a camada que manda em cada ponto, e o desvio serve às outras
+    const slide = T.vec2(0).toVar(), open = T.float(1).toVar();
+    if (quality > 1)
+      T.If(dist.lessThan(15), () => {
+        const lead = T.float(0.25).toVar(), l = T.int(0).toVar(), deep = T.float(0).toVar(), s = T.float(1).toVar();
+        DEEP.forEach((d, i) => T.If(w[i].greaterThan(lead), () => {
+          lead.assign(w[i]);
+          l.assign(T.int(i));
+          deep.assign(d);
+          s.assign(1 / TILE[i]);
+        }));
+        const amp = T.smoothstep(15, 7, dist).mul(T.smoothstep(0.25, 0.5, lead)).mul(deep).toVar(), o = T.sin(T.vec2(3, 7).mul(T.floor(k.add(0.5)))).toVar(), gu = gx.xz.mul(s).toVar(), gv = gy.xz.mul(s).toVar();
+        const high = (q: N) => T.texture(cor, P.xz.add(q).mul(s).add(o)).depth(l).grad(gu, gv).w, eye = T.normalize(T.cameraPosition.sub(P));
+        const go = eye.xz.div(eye.y.max(0.28)).mul(amp).div(8).toVar(), down = T.float(0).toVar();
+        for (let i = 0; i < 8; i++) {
+          const under = T.step(high(slide).add(down), 0.999).toVar();
+          slide.subAssign(go.mul(under));
+          down.addAssign(under.div(8));
+        }
+        const sun = sunDir.xz.div(sunDir.y.max(0.25)).mul(amp).toVar(), here = high(slide).toVar(), shut = T.float(0).toVar();
+        for (const t of [0.12, 0.28, 0.5]) shut.assign(shut.max(high(slide.add(sun.mul(t))).sub(here).sub(t)));
+        open.assign(T.smoothstep(0.02, 0.3, shut).mul(T.smoothstep(14, 5, dist)).mul(0.58).oneMinus());
+      });
     w.forEach((wi, l) => {
       const q = wi.toVar();
       T.If(q.greaterThan(0.015), () => {
@@ -103,7 +131,8 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
           occ.addAssign(r.y.mul(hq));
           sum.addAssign(hq);
         } else {
-          const uv = P.xz.mul(s), c = sample(cor, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar(), r = sample(rel, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar();
+          const uv = P.xz.add(slide).mul(s);
+          const c = sample(cor, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar(), r = sample(rel, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar();
           const hq = q.mul(c.w.add(0.25)).pow(1.6).toVar();
           col.addAssign(c.rgb.mul(hq));
           nrm.addAssign(r.xy.mul(2).sub(1).mul(hq));
@@ -161,7 +190,7 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     const shade = T.float(1).add(wide.x.sub(0.5).mul(0.42)).add(mid.z.sub(0.5).mul(0.3).mul(soft.mul(0.55).oneMinus())).add(fine.y.sub(0.5).mul(0.16)).toVar();
     shade.addAssign(ripH.mul(loose).mul(0.55));
     const detail = T.mix(T.vec3(1), col.mul(4), T.mix(T.float(0.95), T.float(0.5), soft.max(hard.mul(0.7))));
-    const c = tone.mul(detail).mul(shade).toVar();
+    const c = tone.mul(detail).mul(shade).mul(open).toVar();
     // trilhos: pó fino e claro batido pelos pneus; cascalho solto e bordas mais escuros e com mais contraste
     c.mulAssign(T.float(1).add(wear.mul(0.36)).sub(stray.mul(0.28)).sub(rim.mul(0.34)).add(g0.y.sub(0.5).mul(groove).mul(0.35)));
     // terra remexida: mais escura e fresca no sulco, mais clara no rebordo
