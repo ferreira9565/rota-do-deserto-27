@@ -20,7 +20,7 @@ export class Telemetry {
       n, min, max, step, get: () => (o as Record<string, number>)[key], set: (v) => ((o as Record<string, number>)[key] = v),
     });
     this.knobs = [
-      k('Molas (Hz)', p.suspension, 'hz', 0.9, 3, 0.05),
+      k('Molas (Hz)', p.suspension, 'hz', 0.6, 3, 0.05),
       k('Amortecimento em compressão', p.suspension, 'bump', 0.05, 0.9, 0.01),
       k('Amortecimento em extensão', p.suspension, 'rebound', 0.05, 1, 0.01),
       k('Barra dianteira (N/m)', p.suspension, 'antiRollF', 0, 60000, 1000),

@@ -19,6 +19,7 @@ Depois abre o endereço que aparece no terminal. Outros comandos:
 | `npm run build` | Verifica os tipos e gera a versão final em `dist/` |
 | `npm run preview` | Serve a versão final |
 | `npm test` | Corre os testes, incluindo todas as especiais com piloto automático |
+| `python3 ferramentas/ficheiro-unico.py rota.html` | Depois do `build`, junta o jogo num só HTML (cerca de 75 MB) que abre sem instalar nada |
 
 ## Modos
 

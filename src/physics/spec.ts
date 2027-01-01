@@ -11,7 +11,7 @@ export interface CarPhys {
     /** Massa não suspensa por roda e inércia de rotação. */
     hubMass: number;
     inertia: number;
-    /** Rigidez vertical a 1,6 bar (N/m) e amortecimento. */
+    /** Rigidez vertical à pressão média (N/m) e amortecimento. */
     stiffness: number;
     damping: number;
     /** Comprimento de relaxação longitudinal e lateral (m). */
@@ -24,11 +24,13 @@ export interface CarPhys {
   };
   suspension: {
     travel: number;
-    /** Frequência natural (Hz) e amortecimento relativo. */
+    /** Parte do curso já comprimida com o carro parado: o resto do curso para baixo é o que deixa a roda seguir as covas. */
+    sag: number;
+    /** Frequência natural à altura de marcha (Hz) e amortecimento relativo nos movimentos lentos. */
     hz: number;
     bump: number;
     rebound: number;
-    /** Aumento da rigidez no fim do curso (1 = dobra). */
+    /** Endurecimento da mola ao longo do curso. */
     progressive: number;
     /** Aumento do amortecimento no fundo do curso (amortecedor de bypass). */
     bypass: number;

@@ -289,7 +289,7 @@ export class CarSim implements Sim {
     // --- o que cada roda encontra no chão ---
     this.surface.fill(0);
     const M = this.mass, real = this.real, many = real.length, nominal = (M * 9.81) / many, travel = p.suspension.travel, top = this.hard;
-    const bar = PRESSURES[this.pressure].bar / 1.6, kt = p.tyre.stiffness * (0.35 + 0.65 * bar);
+    const bar = PRESSURES[this.pressure].bar / PRESSURES[1].bar, kt = p.tyre.stiffness * (0.35 + 0.65 * bar);
     const geo = real.map((w) => {
       w.steer = w.front ? this.steering.wheel(w.x, spec.halfTrack) : 0;
       const flat = dmg.isFlat(w.id), radius = r - (flat ? r * 0.21 : 0) + this.crown(w), c = w.touch;
@@ -342,7 +342,10 @@ export class CarSim implements Sim {
         // o cubo só sente a mola e o pneu: o peso próprio já está na massa do corpo
         w.rate += ((Fs - N * g.nu) / mu) * h;
         w.len += w.rate * h;
+        let held = 0;
         if (w.len > travel) {
+          // roda pendurada: a cinta segura a pré-carga da mola, e o chassis não sente nenhuma das duas
+          held = (Math.max(0, w.rate) * mu) / h;
           w.len = travel;
           w.rate = Math.min(0, w.rate);
         } else if (w.len < 0) {
@@ -357,14 +360,14 @@ export class CarSim implements Sim {
         // rotação: motor, chão e travão (o travão nunca inverte o sentido)
         const I = p.tyre.inertia, was = w.omega, share = (w.front ? p.brakes.frontShare : 1 - p.brakes.frontShare) / (many / 2);
         let om = was + ((w.drive - w.fx * g.radius) / I) * h;
-        const held = brakeT * share * this.aid.release[w.id] + this.aid.extra[w.id] * p.brakes.torque * 0.3 + (input.handbrake && !w.front ? p.brakes.hand : 0) + I * 0.86;
-        const db = (held / I) * h;
+        const grab = brakeT * share * this.aid.release[w.id] + this.aid.extra[w.id] * p.brakes.torque * 0.3 + (input.handbrake && !w.front ? p.brakes.hand : 0) + I * 0.86;
+        const db = (grab / I) * h;
         om = Math.abs(om) <= db ? 0 : om - Math.sign(om) * db;
         w.omega = om;
         w.spin += om * h;
         g.dw += om - was;
         g.N += N / SUB;
-        g.Fs += Fs / SUB;
+        g.Fs += (Fs - held) / SUB;
         g.Fx += w.fx / SUB;
         g.Fy += w.fy / SUB;
       }
@@ -386,7 +389,8 @@ export class CarSim implements Sim {
       const T = (p.tyre.inertia * g.dw) / dt;
       body.addTorque(v3(right.x * T, right.y * T, right.z * T), true);
       const along = mad(g.n, up, -g.nu);
-      const F = mad(v3(up.x * g.Fs * lift, up.y * g.Fs * lift, up.z * g.Fs * lift), along, g.N);
+      // a parte que segura o peso das rodas vai pelo chão: se fosse pelo chassis, agachar ou adornar puxava o carro
+      const F = mad(mad(v3(up.x * g.Fs, up.y * g.Fs, up.z * g.Fs), along, g.N), g.n, g.Fs * (lift - 1));
       if (!w.grounded) {
         body.addForceAtPoint(F, mad(com, g.rel, 1), true);
         continue;

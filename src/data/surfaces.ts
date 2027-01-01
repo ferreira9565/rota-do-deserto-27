@@ -31,7 +31,7 @@ export type Weights = Float32Array;
 export type Pressure = 0 | 1 | 2;
 /** Efeito dos três níveis de pressão dos pneus. */
 export const PRESSURES = [
-  { nome: 'Baixa', bar: 1.0, sink: 0.5, gripSoft: 1.13, gripHard: 0.95, dragHard: 1.7, response: 0.8 },
-  { nome: 'Média', bar: 1.6, sink: 1.0, gripSoft: 1.0, gripHard: 1.0, dragHard: 1.0, response: 1.0 },
-  { nome: 'Alta', bar: 2.2, sink: 1.55, gripSoft: 0.88, gripHard: 1.05, dragHard: 0.85, response: 1.12 },
+  { nome: 'Baixa', bar: 0.8, sink: 0.5, gripSoft: 1.13, gripHard: 0.95, dragHard: 1.7, response: 0.8 },
+  { nome: 'Média', bar: 1.2, sink: 1.0, gripSoft: 1.0, gripHard: 1.0, dragHard: 1.0, response: 1.0 },
+  { nome: 'Alta', bar: 1.8, sink: 1.55, gripSoft: 0.88, gripHard: 1.05, dragHard: 0.85, response: 1.12 },
 ] as const;

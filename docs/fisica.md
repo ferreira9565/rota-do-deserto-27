@@ -23,7 +23,7 @@ Medido por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão m�
 | `clock.ts` | 120 passos por segundo e fração para interpolar o desenho |
 | `tyre.ts` | Curva com pico e queda, slip ratio e deriva na mesma elipse, sensível à carga. A carcaça deforma-se como uma mola: é isso que segura o carro parado |
 | `contact.ts` | 10 amostras por roda, em duas filas de cinco |
-| `suspension.ts` | Mola progressiva, amortecimento diferente a comprimir e a estender, mais firme no fundo do curso (quatro vezes mais a estender), batente. A estender, o amortecedor pode puxar a roda do chão |
+| `suspension.ts` | Mola macia com pré-carga e progressiva, amortecedor digressivo (firme nos movimentos lentos, aberto nas pancadas), mais firme no fundo do curso, batente. A estender, o amortecedor pode puxar a roda do chão |
 | `engine.ts`, `transmission.ts` | Binário, ralenti, travão-motor, embraiagem, caixa de 6, três autoblocantes |
 | `ground.ts`, `ruts.ts` | Aderência por piso, afundamento, resistência e sulcos |
 | `steering.ts` | Ângulo máximo por velocidade, Ackermann, alinhamento com o volante solto |
@@ -67,7 +67,7 @@ A vibração depende do piso: fina em gravilha, grossa em pedra, surda em areia,
 ## Dados do Ultimate
 
 - **Massa:** 2010 kg do regulamento de 2026 + 160 de tripulação + 90 de duas rodas suplentes + 140 de combustível = 2400 kg. Só os 2010 têm fonte; as restantes parcelas são estimativas que somam o valor do pedido.
-- **Curso:** 350 mm, com fonte. **Molas:** 1,18 Hz. **Amortecimento:** 0,38 a comprimir e 0,66 a estender junto à altura de marcha, e muito mais firme no fundo do curso.
+- **Curso:** 350 mm, com fonte. **Molas:** 1,0 Hz à altura de marcha, com metade do curso para cada lado. **Amortecimento:** 0,50 a comprimir e 0,80 a estender nos movimentos lentos do corpo; acima de 0,25 m/s abre para 12 % e 20 % desse declive.
 - **Motor:** cerca de 360 cv, valor do pedido não confirmado em fonte.
 - **Por estimativa:** aderência de cada piso, massa das rodas, rigidez dos pneus, inércia e relações de caixa. Foram escolhidas para cumprir os alvos acima, não medidas num carro.
 - **Combustível:** gasta cerca de um depósito por especial, porque uma especial do jogo representa centenas de quilómetros.
@@ -80,11 +80,11 @@ Média de nove especiais, com o piloto automático a fundo e sem abrandar para o
 
 | | Ultimate antes | Ultimate agora | Stock antes | Stock agora |
 | --- | --- | --- | --- | --- |
-| Tempo com as quatro rodas no ar | 4,1 % | 1,0 % | 3,8 % | 0,9 % |
-| Tempo com alguma roda no ar | 13 % | 6 % | 12 % | 6 % |
-| Saltos por km (mais de 0,12 s) | 2,5 | 1,1 | 3,0 | 0,9 |
+| Tempo com as quatro rodas no ar | 4,1 % | 1,2 % | 3,8 % | 0,6 % |
+| Tempo com alguma roda no ar | 13 % | 5 % | 12 % | 4 % |
+| Saltos por km (mais de 0,12 s) | 2,5 | 1,0 | 3,0 | 0,7 |
 | Salto mais longo | 2,5 s | 1,1 s | 6,1 s | 1,1 s |
-| Aceleração vertical do chassis (rms) | 0,53 g | 0,30 g | 0,50 g | 0,28 g |
+| Aceleração vertical do chassis (rms) | 0,53 g | 0,31 g | 0,50 g | 0,27 g |
 
 - **Pista:** nenhuma crista da linha tem menos de 150 m de raio, nem 120 m nas dunas. O traçado não mudou, só o perfil em altura.
 - **Dunas:** a passagem batida é mais larga (9 m para cada lado, a desaparecer aos 44 m), porque no erg não há pista marcada e ninguém anda exatamente na linha.
@@ -94,6 +94,31 @@ Média de nove especiais, com o piloto automático a fundo e sem abrandar para o
 - **Danos:** as pancadas no fim do curso pesam o triplo, para que ignorar o roadbook continue a sair caro.
 
 A 14 m da pista, a fundo sobre a hamada, ainda há cerca de dois saltos por quilómetro. `tests/jumps.test.ts` guarda estes limites em seis etapas, com o Ultimate e o Stock.
+
+## Suspensão e pneus
+
+Terceira queixa, e certa: a suspensão era rígida e quem trabalhava era o pneu. O amortecedor fazia força em proporção direta com a velocidade, por isso numa pedra ou numa lomba curta ficava quase bloqueado e a roda levava o carro atrás. O pneu, a 1,6 bar, devolvia a pancada.
+
+- **Amortecedor digressivo:** segura o balanço do corpo e abre quando a roda sobe ou desce depressa.
+- **Molas mais macias, com pré-carga.** A frequência desceu 14 a 17 % (na mota, 10 %). Com a roda pendurada, uma cinta segura a pré-carga e o chassis não a sente.
+- **Curso do Stock:** 250 → 310 mm. Os outros já tinham o curso da classe, mas não o usavam.
+- **Barras estabilizadoras:** 35 % mais macias, para cada roda trabalhar por si.
+- **Pressões:** baixa 0,8 bar, média 1,2 e alta 1,8 (eram 1,0, 1,6 e 2,2), com pneus mais moles. Parado, o pneu do Stock cede 39 mm à pressão média e 49 à baixa.
+- **Peso das rodas:** era aplicado na direção do chassis e puxava o carro para trás quando agachava. Passou a ir pelo chão.
+- **Câmara de trás:** deixou de copiar o balanço do carro, para se ver a suspensão.
+
+A 60 km/h na pista de ensaio:
+
+| | Ultimate antes | Ultimate agora | Stock antes | Stock agora |
+| --- | --- | --- | --- | --- |
+| Lomba de 10 cm: pancada no chassis | 0,46 g | 0,33 g | 0,65 g | 0,35 g |
+| Lombas seguidas de 20 cm: pancada máxima | 0,94 g | 0,67 g | 1,33 g | 0,65 g |
+| As mesmas: tempo com rodas no ar | 9,9 % | 5,5 % | 25 % | 7,5 % |
+| Curso usado nas etapas 2, 4 e 12 (98 % do tempo) | 192 mm | 300 mm | 133 mm | 262 mm |
+
+`tests/suspension.test.ts` guarda isto nos seis veículos. **Por estimativa:** os declives do amortecedor e a rigidez dos pneus; não há dados publicados dos carros reais.
+
+**O que piorou:** nas ondas compridas de 30 cm feitas a fundo, o curso chega ao batente. É o preço de molas macias, e por isso os danos no fundo do curso se mantêm.
 
 ## Pista de testes e telemetria
 
