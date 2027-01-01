@@ -3,7 +3,7 @@ import { Noise2 } from '../core/noise';
 import { makeRng, hashCell } from '../core/rng';
 import { N_SURF, S, type Weights } from '../data/surfaces';
 import { duneField } from './dunes';
-import { CHUNK, type Boulder, type Terrain } from './terrain';
+import { CHUNK, laneOf, type Boulder, type Lane, type Terrain } from './terrain';
 import { Track, type Nearest } from './track';
 
 const HALF = 5;
@@ -79,6 +79,10 @@ export class TrainingTerrain implements Terrain {
     const dune = this.z2.dune;
     const k = 1 - smoothstep(HALF, 22, q.dist);
     return lerp(h, this.track.heightAt(q.s), k * (1 - 0.45 * dune));
+  }
+
+  lane(x: number, z: number, out: Lane): Lane {
+    return laneOf(this.track, this.track.nearest(x, z, this.near), out);
   }
 
   trackMark(x: number, z: number): number {

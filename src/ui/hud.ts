@@ -1,5 +1,5 @@
 import { PRESSURES, S, SURFACES } from '../data/surfaces';
-import { drawCompass } from './compass';
+import { drawCompass, drawTacho } from './compass';
 import type { Damage } from '../vehicle/damage';
 import { gearLabel, type Sim } from '../physics/sim';
 
@@ -72,6 +72,9 @@ export class Hud {
       (e.firstElementChild as HTMLElement).style.width = w;
       e.className = `est ${lvl(v)}`;
     };
+    // só ocupa o ecrã o que já tem mazelas
+    const show = (id: string, on: boolean) => ((($(id).parentElement as HTMLElement).hidden = !on));
+    for (const [id, v] of [['d-susp', d.parts.suspensao], ['d-motor', d.parts.motor], ['d-dir', d.parts.direcao], ['d-p0', 1 - Math.min(...d.tyres)]] as const) show(id, v > 0.12);
     bar('d-susp', d.parts.suspensao);
     bar('d-motor', d.parts.motor);
     bar('d-dir', d.parts.direcao);
@@ -79,7 +82,7 @@ export class Hud {
       bar(`d-p${i}`, 1 - t);
       $(`d-p${i}`).hidden = d.bike && i % 2 > 0;
     });
-    this.set('d-sup', `${d.spares} supl.`);
+    this.set('d-sup', `${d.spares} ${d.spares === 1 ? 'suplente' : 'suplentes'}`);
     $('d-temp').hidden = d.temp < 106;
   }
 
@@ -101,6 +104,7 @@ export class Hud {
     this.set('p-mud', gearLabel(sim));
     this.set('p-cap', String(Math.round(sim.heading) % 360).padStart(3, '0') + '°');
     drawCompass(sim.heading);
+    drawTacho(sim.rpm, sim.spec.phys.engine.redline);
     this.set('v-tempo', formatTime(time));
     this.set('v-info', info);
     this.set('p-pres', PRESSURES[sim.pressure].nome);
@@ -109,7 +113,7 @@ export class Hud {
       this.slow = 0;
       const s = sim.mainSurface;
       this.set('p-piso', SURFACES[s].nome);
-      document.querySelector('.piso')!.classList.toggle('mole', s === S.areiaMole || s === S.duna);
+      $('chao').classList.toggle('mole', s === S.areiaMole || s === S.duna);
     }
   }
 }

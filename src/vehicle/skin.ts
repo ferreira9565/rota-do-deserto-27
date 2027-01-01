@@ -8,6 +8,7 @@ import { screenLevel } from '../gfx/post';
 import { T, type N } from '../gfx/tsl';
 import type { Livery } from './livery';
 import { PAINT } from './paints';
+import { PANELS } from './panels';
 import type { Rig } from './rigs';
 
 /** Posições dos decalques no atlas de 4 × 2, iguais às do modelo. */
@@ -17,7 +18,7 @@ const MAKER: Record<VehicleId, string> = { mota: 'tamarix', ultimate: 'kharif', 
 /** Chapa clara por trás das marcas escuras que vão sobre fundo escuro. */
 const PLATE = new Set(['kharif', 'nortada', 'penedal', 'tamarix', 'duna', 'mare']);
 /** Peças que se repetem ou se mexem: entram por canto, não com a carroçaria. */
-const LOOSE = new Set(['roda', 'roda_longe', 'travao', 'braco_inf', 'braco_sup', 'amort_corpo', 'amort_haste', 'mola', 'semieixo', 'tirante', 'volante', 'braco_cima', 'antebraco', 'mao', 'longe1', 'longe2', 'eixo_f', 'eixo_t', 'feixe', 'garfo', 'garfo_baixo', 'balanca', 'guiador', 'perna_cima', 'perna_baixo', 'tronco', 'piloto_longe']);
+const LOOSE = new Set(['roda', 'roda_longe', 'travao', 'braco_inf', 'braco_sup', 'amort_corpo', 'amort_haste', 'mola', 'semieixo', 'tirante', 'volante', 'braco_cima', 'antebraco', 'mao', 'longe1', 'longe2', 'eixo_f', 'eixo_t', 'feixe', 'garfo', 'garfo_baixo', 'balanca', 'guiador', 'perna_cima', 'perna_baixo', 'tronco', 'piloto_longe', ...PANELS]);
 const INSIDE = new Set(['interior', 'bancos', 'navegador', 'piloto', 'piloto_cabeca', 'ecra_dados', 'ecra_roadbook', 'ecra_nav']);
 /** Peças pequenas ou interiores cuja sombra não se vê. */
 const NO_SHADOW = new Set(['dentro', 'piloto_cabeca', 'volante', 'mao', 'braco_cima', 'antebraco', 'amort_haste', 'mola', 'tirante', 'travao']);
@@ -220,7 +221,7 @@ export class Skin {
   private lastScreen = '';
   readonly parts: Map<string, Part>;
 
-  constructor(readonly spec: VehicleSpec, private livery: Livery, readonly rig: Rig, a: Assets) {
+  constructor(readonly spec: VehicleSpec, private livery: Livery, readonly rig: Rig, a: Assets, private dents: THREE.Vector4[] = []) {
     this.decals = atlas(livery.num, spec.id);
     this.parts = readParts(a, spec);
   }
@@ -274,9 +275,24 @@ export class Skin {
     if (old) return old;
     const m = this.makeMaterial(name);
     m.name = name;
+    this.crumple(m);
     m.mrtNode = movingMrt();
     this.mats.set(name, m);
     return m;
+  }
+
+  /** Chapa amassada: os vértices perto de cada pancada recuam aos altos e baixos e a luz passa a mostrar as dobras. */
+  private crumple(m: MeshStandardNodeMaterial) {
+    if (!this.dents.length) return;
+    const P: N = T.positionGeometry, list = T.uniformArray(this.dents, 'vec4'), fold = T.texture(noiseTexture(), P.xz.add(P.y.mul(0.7)).mul(0.3)).level(1).xy.toVar();
+    let off: N = T.vec3(0), much: N = T.float(0);
+    for (let i = 0; i < 4; i++) {
+      const d: N = list.element(i), far = P.sub(d.xyz).mul(T.vec3(1, 0.8, 1)).length().div(0.62), k = T.exp(far.mul(far).negate()).mul(d.w);
+      off = off.add(T.normalize(T.vec3(d.x, 0.001, d.z)).mul(k.negate()).mul(fold.x.mul(1.3).add(0.35)).add(T.vec3(0, k.mul(fold.y.sub(0.6)).mul(0.9), 0)));
+      much = much.add(k);
+    }
+    m.positionNode = T.positionLocal.add(off);
+    m.normalNode = T.normalize(T.mix(T.normalView, T.normalFlat, T.varying(much).mul(5).clamp(0, 0.5)));
   }
 
   private makeMaterial(name: Kind): MeshStandardNodeMaterial {

@@ -21,5 +21,5 @@ export const stillVelocity = (p: N): N => {
 };
 /** Para veículos: segue também o movimento do próprio objeto. O terceiro canal marca-os, porque já trazem a oclusão calculada. */
 export const movingMrt = () => T.mrt({ velocity: T.vec4(T.velocity, 1, 1) });
-/** Para véus transparentes: alfa zero, para ficar a velocidade do que está por trás. */
-export const veilMrt = () => T.mrt({ velocity: T.vec4(0) });
+/** Para o pó: a velocidade do próprio pó, parado no mundo, e a marca de que já não leva oclusão, na medida em que tapa. */
+export const dustMrt = (p: N, alpha: N) => T.mrt({ velocity: T.vec4(stillVelocity(p).xy, 1, alpha) });

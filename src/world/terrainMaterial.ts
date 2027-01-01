@@ -26,6 +26,8 @@ export interface GroundInputs {
   normal: N;
   /** Face de escorregamento das dunas, sem ondulação; negativo = chão molhado. */
   lee: N;
+  /** Lugar na pista: afastamento ao eixo com sinal (m) e direção em que cresce. */
+  lane: N;
   /** Marca das rodas: (altura em metros, terra remexida). */
   rut?: { value: N; slope: N };
 }
@@ -50,12 +52,24 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     // a areia invade a gravilha em línguas; a rocha aparece nas encostas
     const steep = T.smoothstep(0.9, 0.74, n0.y).mul(soft.oneMinus());
     const tongue = T.smoothstep(region.tint ? 0.36 : 0.5, region.tint ? 0.56 : 0.72, mid.x.mul(0.6).add(wide.y.mul(0.4)).add(soft.mul(0.25))).mul(region.tint ? 0.95 : 0.75);
+    // a pista por dentro: dois pares de trilhos batidos pelos carros, cascalho solto no meio e um cordão dele em cada borda
+    const lat = g.lane.x.toVar(), firm = soft.oneMinus().mul(T.smoothstep(0.1, 0.45, mark)).toVar();
+    const wear = T.float(0).toVar(), dip = T.float(0).toVar();
+    for (const [at, deep, turn] of [[0, 1, 0], [1.9, 0.6, 1], [-2.05, 0.5, 2]] as const) {
+      const c = lat.sub(at).add((turn ? mid.w : mid.y).sub(0.5).mul(turn === 2 ? -2.2 : 1.9)).add(wide.w.sub(0.5).mul(1.6)), u = c.abs().sub(0.86).div(0.3).toVar(), e = T.exp(u.mul(u).negate()).mul(deep).mul(T.smoothstep(0.2, 0.62, turn ? wide[turn === 1 ? 'x' : 'z'].mul(0.5).add(mid.z.mul(0.5)) : T.float(1))).toVar();
+      wear.assign(wear.max(e));
+      dip.addAssign(e.mul(u).mul(T.sign(c)).mul(0.36));
+    }
+    wear.assign(wear.mul(firm).mul(fine.w.mul(0.5).add(0.75)).clamp(0, 1));
+    // cordão: onde a pista acaba, com a largura a variar
+    const rim = T.smoothstep(0.1, 0.38, mark).mul(T.smoothstep(0.92, 0.5, mark)).mul(soft.oneMinus()).mul(mid.x.mul(0.9).add(0.45)).clamp(0, 1).toVar();
+    const stray = firm.mul(wear.oneMinus()).mul(rim.mul(0.55).add(T.smoothstep(0.42, 0.7, fine.z.mul(0.55).add(mid.w.mul(0.45))).mul(0.55))).clamp(0, 1).toVar();
     const w = [
-      soft.add(hard).add(rock).oneMinus().max(0).mul(tongue.oneMinus()),
+      soft.add(hard).add(rock).oneMinus().max(0).mul(tongue.oneMinus()).add(stray.mul(1.3)),
       rock.add(steep),
       hard.add(soft.add(hard).add(rock).oneMinus().max(0).mul(tongue)),
       soft,
-      mark.mul(soft.mul(0.85).oneMinus()).mul(1.1),
+      mark.mul(soft.mul(0.85).oneMinus()).mul(1.1).mul(stray.mul(0.8).oneMinus()).add(wear.mul(0.5)),
     ];
     const k = mid.z.mul(0.55).add(wide.z.mul(0.9)).mul(7).toVar();
     const col = T.vec3(0).toVar(), nrm = T.vec2(0).toVar(), rough = T.float(0).toVar(), occ = T.float(0).toVar(), sum = T.float(1e-4).toVar(), side = T.vec3(0).toVar();
@@ -115,12 +129,15 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     }
     const lumpy = T.smoothstep(160, 20, dist).mul(0.1);
     const n = T.vec3(n0.x, n0.y, n0.z).toVar();
-    n.xz.addAssign(T.vec2(nrm.x, nrm.y.negate()).mul(T.mix(T.float(1.05), T.float(0.35), broken)));
+    n.xz.addAssign(T.vec2(nrm.x, nrm.y.negate()).mul(T.mix(T.float(1.25), T.float(0.35), broken)).mul(wear.mul(0.62).oneMinus()).mul(stray.mul(0.5).add(1)));
     n.addAssign(side);
     n.xz.addAssign(rip.mul(loose));
     n.xz.addAssign(T.vec2(fine.x.sub(0.5), fine.w.sub(0.5)).mul(lumpy).mul(soft.mul(0.6).oneMinus()));
     n.xz.addAssign(T.vec2(mid.w.sub(0.5), mid.y.sub(0.5)).mul(0.22).mul(soft.mul(0.5).oneMinus()));
     if (g.rut) n.xz.subAssign(g.rut.slope);
+    // o sulco dos trilhos e o rebordo só existem na luz: a malha da física não muda
+    const across = g.lane.yz, near = T.smoothstep(150, 45, dist);
+    n.xz.addAssign(across.mul(dip.mul(firm).sub(rim.mul(T.sign(lat)).mul(mark.sub(0.5)).mul(0.9))).mul(near));
 
     // cor da região, com o grão da fotografia e variação em três escalas
     const tone = g.color.toVar();
@@ -140,6 +157,8 @@ export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: 
     shade.addAssign(ripH.mul(loose).mul(0.55));
     const detail = T.mix(T.vec3(1), col.mul(4), T.mix(T.float(0.95), T.float(0.5), soft.max(hard.mul(0.7))));
     const c = tone.mul(detail).mul(shade).toVar();
+    // trilhos: pó fino e claro batido pelos pneus; cascalho solto e bordas mais escuros e com mais contraste
+    c.mulAssign(T.float(1).add(wear.mul(0.42)).sub(stray.mul(0.24)).sub(rim.mul(0.2)));
     // terra remexida: mais escura e fresca no sulco, mais clara no rebordo
     c.mulAssign(T.float(1).sub(broken.mul(0.2)).add(rut.x.max(0).mul(2.2)));
     // junto à água e no leito dos ribeiros: escuro, liso e a brilhar

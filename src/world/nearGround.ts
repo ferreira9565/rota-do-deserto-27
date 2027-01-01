@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Assets } from '../gfx/assets';
 import { T, type N } from '../gfx/tsl';
 import type { Sim } from '../physics/sim';
-import type { Terrain } from './terrain';
+import type { Lane, Terrain } from './terrain';
 import { groundMaterial, type GroundRegion, type NearZone } from './terrainMaterial';
 
 /** Célula da malha da física (m), quadrados da malha próxima por célula e lado da zona. */
@@ -10,7 +10,7 @@ const CELL = 2, SUB = 16, CELLS = 16, SPAN = CELL * CELLS, V = CELLS + 1;
 /** Marcas das rodas: 6,25 cm por ponto, no mesmo quadrado. */
 const RES = 512, PX = SPAN / RES;
 const half = THREE.DataUtils.toHalfFloat;
-export type Corner = (x: number, z: number, out: { h: number; n: THREE.Vector3; c: THREE.Color; mix: THREE.Vector4; lee: number }) => void;
+export type Corner = (x: number, z: number, out: { h: number; n: THREE.Vector3; c: THREE.Color; mix: THREE.Vector4; lee: number; lane: Lane }) => void;
 
 /**
  * Chão em volta do carro com 12,5 cm de malha: assenta nos mesmos triângulos da física
@@ -26,7 +26,7 @@ export class NearGround {
   private markTex: THREE.DataTexture;
   private org: N = T.uniform(new THREE.Vector2(1e9, 1e9));
   private last: { x: number; z: number; on: boolean }[] = [];
-  private tmp = { h: 0, n: new THREE.Vector3(), c: new THREE.Color(), mix: new THREE.Vector4(), lee: 0 };
+  private tmp = { h: 0, n: new THREE.Vector3(), c: new THREE.Color(), mix: new THREE.Vector4(), lee: 0, lane: { lat: 99, nx: 0, nz: 0 } as Lane };
 
   constructor(private corner: Corner, a: Assets, quality: number, uT: N, uCloud: N, region: GroundRegion) {
     this.tex = this.data.map((d) => {
@@ -53,7 +53,7 @@ export class NearGround {
     const A = read(0), mark = T.texture(mt, muv(world)).level(0).x.mul(edge);
     const P: N = T.positionWorld.xz, e = PX, h = (dx: number, dz: number) => T.texture(mt, muv(P.add(T.vec2(dx, dz)))).level(0).x;
     const mat = groundMaterial(a, {
-      color: T.varying(read(1).xyz), mix: T.varying(read(2)), normal: T.varying(A.yzw), lee: T.varying(read(3).x),
+      color: T.varying(read(1).xyz), mix: T.varying(read(2)), normal: T.varying(A.yzw), lee: T.varying(read(3).x), lane: T.varying(read(3).yzw),
       rut: { value: T.texture(mt, muv(P)).level(0).xy, slope: T.vec2(h(e, 0).sub(h(-e, 0)), h(0, e).sub(h(0, -e))).div(2 * e) },
     }, quality, uT, uCloud, region);
     mat.positionNode = T.vec3(world.x, A.x.add(mark), world.y);
@@ -75,7 +75,7 @@ export class NearGround {
         A[q] = k.h; A[q + 1] = k.n.x; A[q + 2] = k.n.y; A[q + 3] = k.n.z;
         B[q] = k.c.r; B[q + 1] = k.c.g; B[q + 2] = k.c.b;
         C[q] = k.mix.x; C[q + 1] = k.mix.y; C[q + 2] = k.mix.z; C[q + 3] = k.mix.w;
-        D[q] = k.lee;
+        D[q] = k.lee; D[q + 1] = k.lane.lat; D[q + 2] = k.lane.nx; D[q + 3] = k.lane.nz;
       }
     for (const t of this.tex) t.needsUpdate = true;
     // textura circular: limpa só as faixas que entram

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { clamp } from '../core/math';
 import { Noise2 } from '../core/noise';
 import { hashCell, makeRng } from '../core/rng';
 import { N_SURF, S } from '../data/surfaces';
@@ -15,6 +16,8 @@ const CELL = 32, RAD = Math.ceil(520 / CELL);
 const RING: [number, number, number][] = [];
 for (let x = -RAD; x <= RAD; x++) for (let z = -RAD; z <= RAD; z++) if (Math.hypot(x, z) * CELL <= 520) RING.push([x, z, Math.hypot(x, z) * CELL]);
 RING.sort((a, b) => a[2] - b[2]);
+/** Passo com que se segue a rotação da câmara (rad), e raio dentro do qual nada se corta: as sombras de trás entram na imagem. */
+const SECTOR = Math.PI / 12, ROUND = 70;
 
 interface Kind { mesh: THREE.InstancedMesh; radius: number; cap: number; from: number }
 interface CellData { m: Float32Array[]; c: Float32Array[] }
@@ -152,7 +155,7 @@ export class Scatter {
       this.kinds.push(mk(...plant(`${n}_0_folha`, 0.05), 420, near ? 34 : 20, near > 0), mk(...plant(`${n}_1_folha`, 0.05), 1600, 105, near > 0, near ? 34 : 20), mk(...plant(`${n}_2_folha`, 0), 7000, 340, false, 105));
     }
     this.firstStone = this.kinds.length;
-    for (let i = 0; i < 5; i++) this.kinds.push(mk(...photo(`pedra${i}_0`), 420, 36, near > 0), mk(...photo(`pedra${i}_1`), 1500, 120, false, 36));
+    for (let i = 0; i < 5; i++) this.kinds.push(mk(...photo(`pedra${i}_0`), 620, 36, near > 0), mk(...photo(`pedra${i}_1`), 2400, 120, false, 36));
     this.firstRock = this.kinds.length;
     // os penedos longe já não lançam sombra: não se distingue e poupa muitos triângulos
     for (let i = 0; i < 3; i++) this.kinds.push(mk(...photo(`penedo${i}_0`), 90, 64, true), mk(...photo(`penedo${i}_1`), 400, 190, true, 64), mk(...photo(`penedo${i}_1`), 900, 520, false, 190));
@@ -190,15 +193,20 @@ export class Scatter {
     m.positionNode = p.add(T.vec3(w, 0, w.mul(0.5)));
   }
 
-  update(x: number, z: number) {
-    const ccx = Math.floor(x / CELL), ccz = Math.floor(z / CELL), key = `${ccx},${ccz}`;
+  /** Com câmara, só se desenha o que está perto ou à frente dela; refaz-se a cada 15° que ela roda. */
+  update(x: number, z: number, cam?: THREE.PerspectiveCamera) {
+    const ccx = Math.floor(x / CELL), ccz = Math.floor(z / CELL), e = cam?.matrixWorld.elements;
+    const turn = e ? Math.round(Math.atan2(-e[8], -e[10]) / SECTOR) : 0, key = `${ccx},${ccz},${e ? turn : 'tudo'}`;
     if (key === this.last) return;
     this.last = key;
-    const counts = this.kinds.map(() => 0);
+    const counts = this.kinds.map(() => 0), fx = Math.sin(turn * SECTOR), fz = Math.cos(turn * SECTOR);
+    // meio ângulo de visão na horizontal, com folga para a rotação e o balanço
+    const open = cam ? Math.atan(Math.tan((cam.getEffectiveFOV() * Math.PI) / 360) * cam.aspect) + SECTOR / 2 + 0.1 : Math.PI;
     for (const [dx, dz, d] of RING) {
       const k = `${ccx + dx},${ccz + dz}`;
       let cell = this.cells.get(k);
       if (!cell) this.cells.set(k, (cell = this.fill(ccx + dx, ccz + dz)));
+      if (d > ROUND && Math.acos(clamp(((dx * fx + dz * fz) * CELL) / d, -1, 1)) > open + 23 / d) continue;
       for (let q = 0; q < this.kinds.length; q++) {
         const kind = this.kinds[q], n = cell.m[q].length / 16;
         if (d > kind.radius || d <= kind.from || counts[q] + n > kind.cap) continue;
@@ -264,6 +272,25 @@ export class Scatter {
         if (ws[S.agua] > 0.1 || rng() < (ws[S.duna] + ws[S.areiaMole]) * 1.3) continue;
         const s = tint ? 0.45 + b * 0.75 : 0.7 + b * 0.5, v = 0.82 + rng() * 0.36, y = t.height(gx, gz) - 0.06;
         for (const q of [k0, k0 + 1, k0 + 2]) put(q, gx, y, gz, s, s * (0.85 + b * 0.25), rot, (tint?.r ?? 1) * v, (tint?.g ?? 1) * v, (tint?.b ?? 1) * v);
+      }
+    }
+    // bermas: o que os pneus atiram para fora e o que lá cresce. É o que passa depressa ao lado e dá a velocidade
+    const mid = t.track.nearest((cx + 0.5) * CELL, (cz + 0.5) * CELL, this.hit);
+    if (mid.dist < 26) {
+      const s0 = mid.s, F = this.flora;
+      for (let i = 0; i < 300; i++) {
+        const p = t.track.pointAt(s0 + (rng() - 0.5) * 50), u = rng(), v = rng(), side = rng() < 0.5 ? -1 : 1, lat = side * (2.6 + 6 * rng()), x = p.x - p.dz * lat, z = p.z + p.dx * lat;
+        if (Math.floor(x / CELL) !== cx || Math.floor(z / CELL) !== cz) continue;
+        const mark = t.trackMark(x, z);
+        if (mark > 0.5) continue;
+        t.weights(x, z, ws);
+        const sand = ws[S.duna] + ws[S.areiaMole];
+        if (ws[S.agua] > 0.05 || rng() < sand * 1.4) continue;
+        const rot = rng() * 6.283, tone = 0.78 + v * 0.35;
+        if (mark < 0.2 && u < 0.3 * F.grass * (ws[S.pedra] * 0.4 + ws[S.gravilha] + ws[S.areiaDura] * 0.8)) {
+          const h = 0.35 + v * 0.55, y = t.height(x, z) - 0.03;
+          for (const q of [0, 1]) put(q, x, y, z, h, h * (0.8 + rng() * 0.5), rot, this.grass.r * tone, this.grass.g * tone, this.grass.b * tone);
+        } else if (u > 0.25) stone1(x, z, 0.03 + v ** 4 * 0.2 * F.stones ** 0.5, rot, tone);
       }
     }
     // pedras em manchas: dezenas juntas e depois chão limpo

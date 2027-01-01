@@ -4,6 +4,7 @@ import type { Assets } from '../gfx/assets';
 import type { Sim } from '../physics/sim';
 import type { Livery, VehicleView } from './livery';
 import { RIGS, type Axle } from './rigs';
+import { PANELS, Panels } from './panels';
 import { Skin } from './skin';
 
 const DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
@@ -33,14 +34,17 @@ export class CarModel implements VehicleView {
   private grip = new THREE.Group();
   private arms: { q: number; upper: THREE.Group; fore: THREE.Group; wrist: THREE.Object3D }[] = [];
   private head: THREE.Object3D;
+  readonly panels = new Panels();
+  private lastVy = 0;
 
   constructor(readonly spec: VehicleSpec, private hardpointY: number, livery: Livery, a: Assets) {
-    const rig = (this.rig = RIGS[spec.id]), skin = (this.skin = new Skin(spec, livery, rig, a)), make = (n: string, to: THREE.Object3D) => skin.make(n, to);
+    const rig = (this.rig = RIGS[spec.id]), skin = (this.skin = new Skin(spec, livery, rig, a, this.panels.dents)), make = (n: string, to: THREE.Object3D) => skin.make(n, to);
     this.dirt = skin.dirt;
     this.dirtColor = skin.dirtColor;
     this.root.add(this.near);
     this.near.add(this.inside);
     make('fora', this.near);
+    for (const n of PANELS) this.panels.add(n, make(n, this.near));
     make('dentro', this.inside);
     this.head = make('piloto_cabeca', this.inside);
     for (const n of ['longe1', 'longe2']) {
@@ -160,6 +164,10 @@ export class CarModel implements VehicleView {
   }
 
   update(sim: Sim, dt: number) {
+    const b = this.spec.body, vy = sim.body.linvel().y;
+    for (const h of sim.damage.takeHits()) this.panels.hit(h, b.half, b.front, b.rear);
+    if (dt > 0) this.panels.update(dt, (vy - this.lastVy) / dt, sim.speed);
+    this.lastVy = vy;
     this.skin.uDirt.value = this.dirt.value;
     const k = Math.min(1, dt * 60);
     for (const c of this.corners) {

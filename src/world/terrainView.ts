@@ -3,7 +3,7 @@ import { clamp01, smoothstep } from '../core/math';
 import { Noise2 } from '../core/noise';
 import { N_SURF, S } from '../data/surfaces';
 import type { Palette } from './palette';
-import { CHUNK, CHUNK_CELLS, heightGrid, type Terrain } from './terrain';
+import { CHUNK, CHUNK_CELLS, heightGrid, type Lane, type Terrain } from './terrain';
 import { FAR } from './sky';
 import { groundMaterial, type GroundRegion } from './terrainMaterial';
 import { NearGround } from './nearGround';
@@ -51,9 +51,10 @@ export class TerrainView {
       cellN.set(t.height(x - e, z) - t.height(x + e, z), 2 * e, t.height(x, z - e) - t.height(x, z + e)).normalize();
       o.n.copy(cellN);
       o.lee = this.paint(x, z, cellN.y, o.c, o.mix);
+      this.lane(x, z, o.lane);
     }, assets, quality, this.uT, this.uCloud, region);
     this.group.add(this.near.mesh);
-    this.mat = groundMaterial(assets, { color: T.attribute('color', 'vec3'), mix: T.attribute('aMix', 'vec4'), normal: T.normalLocal, lee: T.attribute('aLee', 'float') }, quality, this.uT, this.uCloud, region, this.near.zone);
+    this.mat = groundMaterial(assets, { color: T.attribute('color', 'vec3'), mix: T.attribute('aMix', 'vec4'), normal: T.normalLocal, lee: T.attribute('aLee', 'float'), lane: T.attribute('aLane', 'vec3') }, quality, this.uT, this.uCloud, region, this.near.zone);
   }
 
   /** `budget` = blocos a gerar neste fotograma. */
@@ -129,6 +130,10 @@ export class TerrainView {
     own.mesh.visible = true;
   }
 
+  private lane(x: number, z: number, out: Lane): Lane {
+    return this.terrain.lane?.(x, z, out) ?? Object.assign(out, { lat: 99, nx: 0, nz: 0 });
+  }
+
   /** Cor da região e pesos das camadas num ponto; devolve a face de escorregamento. */
   private paint(x: number, z: number, ny: number, c: THREE.Color, mix: THREE.Vector4): number {
     const ws = this.terrain.weights(x, z, this.ws), tmp = this.tmp, mark = this.terrain.trackMark(x, z);
@@ -160,7 +165,7 @@ export class TerrainView {
     const g = heightGrid(this.terrain, x0, z0, size, n);
     const v = n + 1, count = v * v + v * 4;
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3), mix = new Float32Array(count * 4), lee = new Float32Array(count);
+    const col = new Float32Array(count * 3), mix = new Float32Array(count * 4), lee = new Float32Array(count), lane = new Float32Array(count * 3), at: Lane = { lat: 99, nx: 0, nz: 0 };
     const c = new THREE.Color(), mx = new THREE.Vector4();
     let minY = Infinity, maxY = -Infinity;
     for (let j = 0; j < v; j++)
@@ -182,6 +187,10 @@ export class TerrainView {
         col[q + 1] = c.g;
         col[q + 2] = c.b;
         mix.set([mx.x, mx.y, mx.z, mx.w], (q / 3) * 4);
+        this.lane(x, z, at);
+        lane[q] = at.lat;
+        lane[q + 1] = at.nx;
+        lane[q + 2] = at.nz;
       }
     // saia: tapa as fendas entre níveis de pormenor
     const drop = step * 1.6 + 0.5;
@@ -193,6 +202,7 @@ export class TerrainView {
           pos[dst + k] = pos[src + k];
           nor[dst + k] = nor[src + k];
           col[dst + k] = col[src + k];
+          lane[dst + k] = lane[src + k];
         }
         for (let k = 0; k < 4; k++) mix[(dst / 3) * 4 + k] = mix[(src / 3) * 4 + k];
         lee[dst / 3] = lee[src / 3];
@@ -204,6 +214,7 @@ export class TerrainView {
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 4));
     geo.setAttribute('aLee', new THREE.BufferAttribute(lee, 1));
+    geo.setAttribute('aLane', new THREE.BufferAttribute(lane, 3));
     geo.setIndex(this.index);
     const mid = (minY - drop + maxY) / 2;
     geo.boundingSphere = new THREE.Sphere(

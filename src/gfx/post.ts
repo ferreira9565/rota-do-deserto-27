@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { NodeMaterial, QuadMesh, RenderPipeline, RenderTarget, type WebGPURenderer } from 'three/webgpu';
+import { BlendMode, NodeMaterial, QuadMesh, RenderPipeline, RenderTarget, type WebGPURenderer } from 'three/webgpu';
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import { motionBlur } from 'three/examples/jsm/tsl/display/MotionBlur.js';
+import { sharpen } from 'three/examples/jsm/tsl/display/SharpenNode.js';
 import { traa } from 'three/examples/jsm/tsl/display/TRAANode.js';
 import { cutCamera, stillVelocity, trackCamera } from './motion';
 import { T, type N } from './tsl';
@@ -28,6 +29,9 @@ export class Post {
   private meter = new Meter();
   private uExp = T.uniform(1);
   private uBlur = T.uniform(0);
+  /** Defeitos de objetiva: cantos escuros e grão, 0 a 1. */
+  readonly uLens: N = T.uniform(1);
+  private uGrain: N = T.uniform(0);
   /** Contagem de todo o fotograma, com sombras e passos de ecrã. */
   readonly stats = { tris: 0, calls: 0 };
 
@@ -44,7 +48,12 @@ export class Post {
     this.cam = cam;
     const high = this.quality === 2;
     const sp: N = T.pass(scene, cam, { samples: 0 });
-    if (high) sp.setMRT(T.mrt({ output: T.output, velocity: stillVelocity(T.positionWorld) }));
+    if (high) {
+      // sem isto, um grão de pó quase transparente apagava a velocidade do que está por trás
+      const out = T.mrt({ output: T.output, velocity: stillVelocity(T.positionWorld) });
+      out.setBlendMode('velocity', new BlendMode(THREE.MaterialBlending));
+      sp.setMRT(out);
+    }
     const col = sp.getTextureNode('output'), depth = sp.getTextureNode('depth');
     this.beauty = sp.getTexture('output');
     let c: N = col;
@@ -65,20 +74,29 @@ export class Post {
         c = motionBlur(taa.getTextureNode ? taa.getTextureNode() : taa, v.mul(T.min(T.float(0.035).div(v.length().max(1e-5)), 1)), T.int(8));
       }
     }
-    const glow: N = bloom((high ? c : col) as never, 0.1, 0.5, 2.2);
+    const glow: N = bloom((high ? c : col) as never, 0.13, 0.6, 1.7);
     this.free.push(() => glow.dispose(), () => sp.dispose());
-    const hdr = T.max(c.rgb.add(glow.rgb), 0).mul(this.uExp);
-    // curva AgX e um nada de contraste, para não ficar deslavado
+    const hdr = T.max(c.rgb.add(glow.rgb), 0).mul(this.uExp).mul(1.14);
+    // revelação: contraste firme, sombras frias, luzes quentes e cor contida, como numa reportagem de ralis
     const grade = T.Fn(([x]: N[]) => {
       const o = x.toVar();
-      o.assign(T.mix(o, o.mul(o).mul(T.float(3).sub(o.mul(2))), 0.35));
-      return T.mix(T.vec3(T.luminance(o)), o, 1.12).clamp(0, 1);
+      o.assign(T.mix(o, o.mul(o).mul(T.float(3).sub(o.mul(2))), 0.62));
+      const l = T.luminance(o).toVar();
+      o.assign(T.mix(T.vec3(l), o, T.mix(T.float(0.86), T.float(1.02), l)));
+      o.mulAssign(T.mix(T.vec3(0.95, 1.0, 1.07), T.vec3(1.035, 1.0, 0.95), T.smoothstep(0.08, 0.7, l)));
+      // a objetiva escurece nos cantos
+      const q = T.screenUV.sub(0.5).mul(T.vec2(1.05, 0.9));
+      return o.mul(T.float(1).sub(T.smoothstep(0.1, 0.62, q.dot(q).mul(1.35)).mul(this.uLens).mul(0.2))).clamp(0, 1);
     });
     const ldr = T.vec4(grade(T.renderOutput(T.vec4(hdr, 1), THREE.AgXToneMapping, THREE.SRGBColorSpace).rgb), 1);
-    const grain = T.hash(T.screenCoordinate.x.add(T.screenCoordinate.y.mul(1999))).sub(0.5).div(255);
+    const sharp: N = high ? sharpen(T.convertToTexture(ldr) as never, 0.45 as never) : fxaa(T.convertToTexture(ldr));
+    if (high) this.free.push(() => sharp.dispose());
+    // grão de sensor: anda de fotograma para fotograma e nota-se mais nos meios-tons
+    const seed = T.screenCoordinate.x.add(T.screenCoordinate.y.mul(1999)).add(this.uGrain), y = T.luminance(sharp.rgb);
+    const grain = T.hash(seed).add(T.hash(seed.add(7.7))).sub(1).mul(y.mul(y.oneMinus()).mul(this.uLens).mul(0.055).add(1 / 255));
     const p = (this.pipe = new RenderPipeline(this.r));
     p.outputColorTransform = false;
-    p.outputNode = T.vec4((high ? ldr : (fxaa(T.convertToTexture(ldr)) as N)).rgb.add(grain), 1);
+    p.outputNode = T.vec4(sharp.rgb.add(grain), 1);
     this.free.push(() => p.dispose());
   }
 
@@ -111,6 +129,7 @@ export class Post {
       // meio obturador a 60 imagens por segundo, seja qual for o ritmo
       this.uBlur.value = Math.min(1, 0.5 / (60 * Math.max(dt, 1 / 240)));
       this.uExp.value = this.exposure;
+      this.uGrain.value = (this.uGrain.value + 137.31) % 4001;
       this.pipe!.render();
       this.meter.measure(r, this.beauty!, dt, interior, (e) => (this.exposure = e));
     }
@@ -169,7 +188,7 @@ class Meter {
             w += k;
           }
         // só compensa parte da diferença: a sombra continua escura e a areia continua clara
-        const l = 2 ** (s / w), key = interior ? 0.2 : 0.26;
+        const l = 2 ** (s / w), key = interior ? 0.22 : 0.31;
         this.want = this.base * Math.min(1.7, Math.max(0.55, (key / l) ** 0.8 / this.base));
       })
       .catch(() => undefined)

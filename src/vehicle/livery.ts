@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { VehicleId, VehicleSpec } from '../data/vehicles';
 import type { Sim } from '../physics/sim';
+import type { Panels } from './panels';
 
 export interface Livery { base: string; accent: string; trim: string; num: number }
 const TEAM: Livery = { base: '#efe5cf', accent: '#d3401d', trim: '#143c46', num: 27 };
@@ -14,6 +15,8 @@ export interface VehicleView {
   /** Pó acumulado (0 a 1) e a sua cor. */
   readonly dirt: { value: number };
   readonly dirtColor: { value: THREE.Color };
+  /** Peças que se soltam com as pancadas; a mota não as tem. */
+  readonly panels?: Panels;
   update(sim: Sim, dt: number): void;
   updateGhost(spin: number, steer: number, lean: number): void;
   lod(distance: number): void;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { NodeMaterial } from 'three/webgpu';
-import { veilMrt } from '../gfx/motion';
+import { dustMrt } from '../gfx/motion';
 import { T, type N } from '../gfx/tsl';
 
 const MAX = 3000;
@@ -53,7 +53,7 @@ export class Dust {
     const mv = T.cameraViewMatrix.mul(T.vec4(A.xyz, 1)).xyz.toVar(), v = mv.add(T.vec3(r.mul(A.w), 0));
     m.vertexNode = T.cameraProjectionMatrix.mul(T.vec4(v, 1));
     const vq = T.varying(q), vB = T.varying(B), vC = T.varying(C), vz = T.varying(v.z), size = T.varying(A.w);
-    const frag = T.Fn(() => {
+    const frag: N = T.Fn(() => {
       const k4 = T.floor(vC.y.add(0.5)), cell = T.vec2(T.floor(k4.mod(4).add(0.1)), T.floor(k4.add(0.1).div(4))), uv = vq.mul(0.5).add(0.5), auv = cell.add(T.vec2(uv.x, uv.y.oneMinus()).clamp(0.01, 0.99)).div(4);
       const a = T.texture(tex[0], auv).toVar(), b = T.texture(tex[1], auv).toVar();
       // sol no referencial da partícula rodada
@@ -65,7 +65,7 @@ export class Dust {
       const rim = k.z.pow(3).mul(a.a.oneMinus()).mul(1.3);
       const sky = a.g.mul(0.75).add(0.25);
       const lit = vB.rgb.mul(this.uLight.mul(six.mul(1.25).add(0.03).add(rim)).add(this.uSky.mul(sky).mul(3)));
-      const rock = vB.rgb.mul(this.uLight.mul(S.dot(T.normalize(T.vec3(vq, 0.7))).max(0).mul(0.8)).add(this.uSky.mul(2)));
+      const rock = vB.rgb.mul(0.6).mul(this.uLight.mul(S.dot(T.normalize(T.vec3(vq, 0.7))).max(0).mul(1.1).add(0.1)).add(T.vec3(T.luminance(this.uSky)).mul(1.4)));
       // a opacidade vem da densidade: orla esfiapada, miolo cheio
       let o: N = T.smoothstep(0.06, 0.85, a.a).mul(vB.w).mul(T.smoothstep(1, 0.5, round.sqrt()));
       if (soft) {
@@ -75,9 +75,9 @@ export class Dust {
       // junto à câmara desfaz-se, para não tapar o carro
       o = o.mul(T.smoothstep(this.uClear.mul(0.25), this.uClear, vz.negate()));
       return T.vec4(T.mix(lit, rock, pebble), T.mix(o, T.step(round, T.sin(T.atan(vq.y, vq.x).mul(3).add(vC.x.mul(7))).mul(0.16).add(T.sin(T.atan(vq.y, vq.x).mul(2).add(vC.x.mul(3))).mul(0.14)).add(0.5)), pebble));
-    })();
+    })().toVar('po');
     m.colorNode = frag;
-    m.mrtNode = veilMrt();
+    m.mrtNode = dustMrt(A.xyz, frag.a);
     this.points = new THREE.Mesh(g, m);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;

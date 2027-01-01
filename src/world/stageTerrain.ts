@@ -5,7 +5,7 @@ import { BIOMES, trackLength, type Biome, type StageData, type StageGen } from '
 import { N_SURF, S, type Weights } from '../data/surfaces';
 import { angleDiff, bearing, HAZARD_SPEED, type Hazard, type Level, type Note, type Waypoint, type Zone } from '../nav/notes';
 import { duneField } from './dunes';
-import { CHUNK, type Boulder, type House, type Palm, type Terrain, type Tree } from './terrain';
+import { CHUNK, laneOf, type Boulder, type House, type Lane, type Palm, type Terrain, type Tree } from './terrain';
 import { Track, type Nearest } from './track';
 
 const FLAT = 22;
@@ -423,6 +423,13 @@ export class StageTerrain implements Terrain {
     if (q.dist > FLAT) return h;
     const k = 1 - smoothstep(this.half, FLAT, q.dist);
     return lerp(h, this.track.heightAt(q.s), k * (1 - 0.3 * erg)) + this.hazardHeight(q.s) * k;
+  }
+
+  lane(x: number, z: number, out: Lane): Lane {
+    const q = this.track.nearest(x, z, this.near);
+    if (q.dist > 8)
+      for (const b of this.branches) if (b.nearest(x, z, this.nearB).dist < 7) return laneOf(b, this.nearB, out);
+    return laneOf(this.track, q, out);
   }
 
   trackMark(x: number, z: number): number {

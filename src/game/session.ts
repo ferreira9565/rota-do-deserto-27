@@ -5,6 +5,7 @@ import type { Action, Input } from '../core/input';
 import type { Difficulty } from '../data/difficulty';
 import { PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
+import { Debris } from '../fx/debris';
 import { Dust, PEBBLE } from '../fx/dust';
 import { Trails } from '../fx/trails';
 import type { Post } from '../gfx/post';
@@ -105,6 +106,7 @@ export class Session {
   private readonly sky: Sky;
   private readonly scatter: Scatter;
   private readonly dust: Dust;
+  private debris: Debris;
   private readonly trails: Trails;
   private readonly dig: DigGame;
   private readonly auto: Autopilot | null;
@@ -125,6 +127,8 @@ export class Session {
   private qa = new THREE.Quaternion();
   private qb = new THREE.Quaternion();
   private dustCol: THREE.Color;
+  private smoke = new THREE.Color();
+  private smokeAt = new THREE.Vector3();
   private rockDust = new THREE.Color('#b8a48c');
   private tint = new THREE.Color();
   private heavyTint = new THREE.Color();
@@ -159,6 +163,8 @@ export class Session {
     this.scatter.uBack.value = this.sky.sun.intensity * 0.09;
     this.dust = new Dust(o.assets.dust, o.quality > 0);
     this.model = makeModel(spec, this.sim.hardpointY, playerLivery(spec.id), o.assets);
+    this.debris = new Debris(this.scene, (x, z) => terrain.height(x, z));
+    if (this.model.panels) this.model.panels.onShed = (g) => (this.sound.thump(0.3), this.debris.add(g, this.sim.body.linvel()));
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
     this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
@@ -335,7 +341,7 @@ export class Session {
     let dust = 0;
     for (const w of sim.wheels) dust += w.dust / 4;
     const d = model.dirt;
-    d.value = Math.max(0.12, Math.min(1, d.value + sim.speed * dt * (dust / 7000 - (wet > 0.4 ? 0.03 : 0))));
+    d.value = Math.max(0.2, Math.min(1, d.value + sim.speed * dt * (dust / 4200 - (wet > 0.4 ? 0.03 : 0))));
   }
 
   private get mustStop() {
@@ -431,6 +437,16 @@ export class Session {
 
   private emitDust(dt: number) {
     const v = this.sim.body.linvel(), go = Math.hypot(v.x, v.z), r = Math.random;
+    // motor castigado: primeiro vapor branco, depois fumo escuro, a sair pela frente do capô
+    const hot = this.sim.damage.parts.motor - 0.5;
+    if (hot > 0) {
+      const { front, half } = this.o.spec.body;
+      for (let n = (5 + hot * 50) * dt; r() < n; n--) {
+        const at = this.smokeAt.set((r() - 0.5) * half, 0.75, front * (0.55 + r() * 0.3)).applyMatrix4(this.model.root.matrixWorld);
+        this.smoke.setScalar(0.62 - hot * 0.95 * (0.6 + r() * 0.4));
+        this.dust.emit(at.x, at.y, at.z, v.x * 0.75 + (r() - 0.5) * 0.6, 1.2 + r(), v.z * 0.75 + (r() - 0.5) * 0.6, 0.9 + r() * 1.5, 1 + r() * 1.4, 0.16 + hot * 0.4, this.smoke);
+      }
+    }
     for (const w of this.sim.wheels) {
       if (!w.grounded) continue;
       if (w.w[S.agua] > 0.4 && go > 2)
@@ -441,8 +457,8 @@ export class Session {
       if (go < 2 && work < 1.5) continue;
       // pedrinhas projetadas em piso duro
       const loose = w.w[S.gravilha] + w.w[S.pedra] * 0.7;
-      for (let n = Math.min(3, (go * 0.35 + work * 5) * loose * dt); r() < n; n--)
-        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 1.2 + r() * (1.5 + go * 0.08), v.z * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 0.012 + r() * r() * 0.038, 0.5 + r() * 0.4, PEBBLE, this.rockDust);
+      for (let n = Math.min(6, (go * 1.1 + work * 11) * loose * dt); r() < n; n--)
+        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 1.2 + r() * (1.8 + go * 0.1 + work * 0.2), v.z * (0.1 + r() * 0.5) + (r() - 0.5) * 4, 0.01 + r() * r() * 0.04, 0.5 + r() * 0.5, PEBBLE, this.rockDust);
       this.tint.copy(this.rockDust).lerp(this.dustCol, Math.min(1, w.dust + w.soft * 0.3));
       const c = w.contact, d = Math.max(go, 1), ux = v.x / d, uz = v.z / d;
       // areia projetada: cortina densa que sai da roda e cai em poucos metros
@@ -450,12 +466,12 @@ export class Session {
       for (let n = Math.min(5, (go * 1.5 + work * 9) * curtain * dt); r() < n; n--) {
         const out = (r() - 0.5) * (2.2 + go * 0.1), k = r() * 0.3;
         this.heavyTint.copy(this.tint).multiplyScalar(0.72 + r() * 0.2);
-        this.dust.emit(c.x + (r() - 0.5) * 0.3, c.y + 0.06, c.z + (r() - 0.5) * 0.3, v.x * k - uz * out, 1.1 + r() * (1.4 + go * 0.09 + work * 0.35), v.z * k + ux * out, 0.45 + r() * (0.5 + go * 0.022), 0.4 + r() * 0.55, 0.34 + 0.34 * curtain, this.heavyTint, 0.8);
+        this.dust.emit(c.x + (r() - 0.5) * 0.3, c.y + 0.06, c.z + (r() - 0.5) * 0.3, v.x * k - uz * out, 1.1 + r() * (1.4 + go * 0.09 + work * 0.35), v.z * k + ux * out, 0.45 + r() * (0.5 + go * 0.022), 0.4 + r() * 0.55, 0.42 + 0.34 * curtain, this.heavyTint, 0.8);
       }
       // pó fino: alarga, apanha o sol e fica a pairar com o vento
       for (let n = Math.min(4, (go * 0.95 + work * 3.5) * w.dust * dt); r() < n; n--) {
         const k = 0.04 + r() * 0.2;
-        this.dust.emit(c.x + (r() - 0.5) * 0.5, c.y + 0.25, c.z + (r() - 0.5) * 0.5, v.x * k + (r() - 0.5) * 1.8, 0.5 + r() * 1.5 + work * 0.14, v.z * k + (r() - 0.5) * 1.8, 1.2 + go * 0.075 + r() * 2.1, 1.8 + r() * 3.2, 0.13 + 0.1 * r(), this.tint);
+        this.dust.emit(c.x + (r() - 0.5) * 0.5, c.y + 0.25, c.z + (r() - 0.5) * 0.5, v.x * k + (r() - 0.5) * 1.8, 0.5 + r() * 1.5 + work * 0.14, v.z * k + (r() - 0.5) * 1.8, 1.3 + go * 0.085 + r() * 2.4, 2.2 + r() * 3.8, 0.2 + 0.14 * r(), this.tint);
       }
     }
   }
@@ -574,7 +590,10 @@ export class Session {
   frame(dt: number, state: 'menu' | 'drive' | 'pause', height: number) {
     const { rig, model, sim, hud } = this;
     if (state === 'drive') this.simulate(dt);
-    if (state !== 'pause') this.dust.update(dt);
+    if (state !== 'pause') {
+      this.dust.update(dt);
+      this.debris.update(dt);
+    }
     this.pose(this.clock.alpha);
     model.update(sim, dt);
     if (state === 'menu') {
@@ -592,13 +611,13 @@ export class Session {
     this.water?.update(dt);
     if (this.stage?.sea) this.sky.setMist(this.stage.coast(rig.cam.position.x, rig.cam.position.z));
     this.ground.update(rig.cam.position, 2);
-    this.scatter.update(rig.cam.position.x, rig.cam.position.z);
+    this.scatter.update(rig.cam.position.x, rig.cam.position.z, rig.cam);
     for (const g of this.ghosts) g.model.lod(g.model.root.position.distanceTo(rig.cam.position));
     this.sky.update(rig.cam.position, model.root.position);
     rig.cam.updateMatrixWorld();
     this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sun.intensity, this.sky.ambient);
     this.sky.lens();
-    this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? 11 : 3;
+    this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? 10 : 3;
     if (state !== 'menu') {
       const info = this.run
         ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'

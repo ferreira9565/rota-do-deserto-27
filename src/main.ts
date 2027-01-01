@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from './gfx/assets';
+import { Pacer } from './gfx/pacer';
 import { Post, type Quality } from './gfx/post';
 import { loadBrands } from './vehicle/skin';
 import './ui/style.css';
@@ -51,7 +52,7 @@ async function boot() {
   };
   renderer.shadowMap.enabled = opt.sombras;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  let ratio = Math.min(devicePixelRatio, 1.5);
+  const pacer = new Pacer();
   const post = new Post(renderer, matchMedia('(pointer: coarse)').matches ? (Math.min(opt.qualidade, 1) as Quality) : opt.qualidade);
   post.motion = opt.arrasto;
   $('folha').innerHTML = '<h1>A carregar o deserto…</h1><div class="carga"><i id="carga"></i></div>';
@@ -68,7 +69,7 @@ async function boot() {
   let kind: Kind = 'rali', rally: Rally | null = save.loadRally(), stage: StageData = STAGES.find((s) => s.id === '5')!, onDone: SessionOpts['onFinish'], place: 'circuito' | 'testes' = params.has('testes') ? 'testes' : 'circuito';
 
   const resize = () => {
-    renderer.setPixelRatio(ratio);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * (opt.dinamica ? pacer.scale : 1));
     renderer.setSize(innerWidth, innerHeight, false);
     if (!session) return;
     session.rig.cam.aspect = innerWidth / innerHeight;
@@ -100,17 +101,19 @@ async function boot() {
       terrain: train ? (place === 'testes' ? new TestTrack() : new TrainingTerrain()) : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
       best: train ? save.best(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`) : null, onLap: (t) => save.record(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
+    const noise = sound.prepare(o.spec);
     // as texturas da região só se descarregam quando a etapa as pede; se falharem, ficam as anteriores
     await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
     // sem modelo joga-se com um bloco, e tenta-se outra vez na etapa seguinte
     await assets.useCar(o.spec.id).catch((e) => console.warn('Modelo por carregar', e));
-    await sound.prepare(o.spec);
+    // no menu o som calcula-se por trás; antes de conduzir espera-se por ele
+    if (train || more.field) await noise;
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
     post.reset(session.exposure);
     assist();
     resize();
-    Object.assign(window, { __jogo: { session, renderer, post } });
+    Object.assign(window, { __jogo: { session, renderer, post, pacer } });
     busy = false;
   };
 
@@ -174,7 +177,16 @@ async function boot() {
         assist();
         options(back);
       });
-    wire('o-qualidade', (e) => (post.quality = opt.qualidade = Number(e.value) as Quality));
+    wire('o-qualidade', (e) => {
+      post.quality = opt.qualidade = Number(e.value) as Quality;
+      pacer.reset();
+      resize();
+    });
+    wire('o-dinamica', (e) => {
+      opt.dinamica = e.checked;
+      pacer.reset();
+      resize();
+    });
     wire('o-arrasto', (e) => (post.motion = opt.arrasto = e.checked));
     wire('o-sombras', (e) => {
       opt.sombras = e.checked;
@@ -371,7 +383,7 @@ async function boot() {
   await brands;
   await load();
   title();
-  let then = performance.now(), slow = 0;
+  let then = performance.now();
   renderer.setAnimationLoop(() => {
     const now = performance.now(), raw = (now - then) / 1000;
     then = now;
@@ -380,17 +392,14 @@ async function boot() {
     session.frame(Math.min(raw, 0.1), state, renderer.domElement.height);
     if (!session) return;
     session.render(post, Math.min(raw, 0.1));
-    // se o portátil não chega aos 60 fps, baixa a resolução aos poucos
-    slow = state === 'drive' && raw > 0.021 && raw < 0.2 ? slow + 1 : Math.max(0, slow - 2);
-    if (slow > 90 && post.quality > 0 && (ratio <= 1 || post.quality === 2)) {
+    // se a placa não chega aos 60 fps, baixa primeiro a resolução e só depois a qualidade
+    const todo = state === 'drive' && opt.dinamica ? pacer.tick(raw) : null;
+    if (todo === 'qualidade' && post.quality > 0) {
       post.quality--;
-      slow = 0;
+      pacer.reset();
       hud.say('Qualidade gráfica reduzida para manter a fluidez', 2.4);
-    } else if (slow > 90 && ratio > 0.7) {
-      ratio = Math.max(0.7, ratio - 0.2);
-      slow = 0;
-      resize();
     }
+    if (todo) resize();
   });
 }
 

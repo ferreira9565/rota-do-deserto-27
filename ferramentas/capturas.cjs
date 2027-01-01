@@ -1,7 +1,7 @@
 // Capturas e medições sempre nos mesmos pontos, para comparar antes e depois.
 // Uso: npm run build && npx vite preview --port 4173 --host 127.0.0.1
 //      node ferramentas/capturas.cjs docs/capturas/<fase> [ponto ...]
-// Variáveis: WEBGPU=1 (em software, com um ecrã simulado), QUALIDADE=0|1|2, TAMANHO=1280x720
+// Variáveis: WEBGPU=1 (em software, com um ecrã simulado), QUALIDADE=0|1|2, TAMANHO=1280x720, PORTA=4173
 const { chromium } = require('playwright');
 const { ecra, GPU } = require('./ecra.cjs');
 const { mkdirSync, writeFileSync, existsSync, readFileSync } = require('fs');
@@ -27,7 +27,7 @@ mkdirSync(out, { recursive: true });
     pg.on('pageerror', (e) => console.log(n, e.message));
     await pg.addInitScript((q) => localStorage.setItem('rd27.opcoes', JSON.stringify({ qualidade: q })), q);
     if (gpu) await pg.addInitScript(ecra);
-    await pg.goto(`http://127.0.0.1:4173/?auto&s=${s}${gpu ? '' : '&webgl'}`);
+    await pg.goto(`http://127.0.0.1:${process.env.PORTA ?? 4173}/?auto&s=${s}${gpu ? '' : '&webgl'}`);
     await pg.waitForSelector('#b-etapa', { timeout: 60000 });
     // o menu não precisa de se desenhar enquanto se espera
     if (cam !== 'bivouac') await pg.evaluate(() => __jogo.renderer.setAnimationLoop(null));

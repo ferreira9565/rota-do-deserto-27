@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Rota do Deserto 27</title>
-<meta name="claude:search" content="Jogo 3D de rally-raid no browser, em português. Conduz-se por etapas de deserto com roadbook, waypoints, danos e gestão do tempo total, de Portugal a Marrocos. Painéis em papel de roadbook sobre dunas e pistas com luz e materiais realistas. Projeto de fãs não oficial.">
+<meta name="claude:search" content="Jogo 3D de rally-raid no browser, em português. Conduz-se por etapas de deserto com roadbook, waypoints, danos e gestão do tempo total, de Portugal a Marrocos. Mostradores discretos e roadbook em papel sobre dunas e pistas com luz e materiais realistas. Projeto de fãs não oficial.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 </head>
 <body>
@@ -19,18 +19,16 @@
     </div>
   </div>
   <div id="topo">
+    <div id="rumo"><canvas id="bussola" width="560" height="76"></canvas><b id="p-cap">000°</b></div>
     <div id="aviso" role="status"></div>
     <div id="seta" hidden><svg id="seta-ico" viewBox="0 0 40 40" width="40" height="40"><path d="M20 3 35 34 20 27 5 34Z"/></svg><span id="seta-txt"></span></div>
   </div>
   <div id="grande"></div>
   <div id="legenda" aria-live="polite"></div>
   <canvas id="roadbook"></canvas>
-  <div id="painel">
-    <div class="cel vel"><b id="p-vel">0</b><i>km/h</i><em id="p-mud">1</em><span id="zona" hidden></span></div>
-    <div class="cel cap"><b id="p-cap">000°</b><canvas id="bussola" width="200" height="44"></canvas></div>
-    <div class="cel piso"><i>Piso</i><b id="p-piso">Gravilha</b></div>
-    <div class="cel pres"><i>Pneus</i><b id="p-pres">Média</b><span class="niveis"><s></s><s></s><s></s></span></div>
-  </div>
+  <div id="chao"><b id="p-piso">Gravilha</b><span>Pneus <b id="p-pres">Média</b></span><span class="niveis"><s></s><s></s><s></s></span></div>
+  <div id="mostrador"><canvas id="contarot" width="420" height="420"></canvas><em id="p-mud">1</em><b id="p-vel">0</b><i>km/h</i></div>
+  <span id="zona" hidden></span>
   <div id="cavar" class="caixa" hidden>
     <strong>Atascado</strong>
     <p id="cavar-txt"></p>

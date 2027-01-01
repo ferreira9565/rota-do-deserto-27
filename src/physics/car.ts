@@ -259,7 +259,7 @@ export class CarSim implements Sim {
       // pancadas: variação horizontal que os pneus sozinhos não explicam
       const jx = lin.x - this.lastLin.x, jz = lin.z - this.lastLin.z, dv = Math.hypot(jx, jz);
       if (dv > 1.2) {
-        dmg.crash(dv, -(jx * right.x + jz * right.z));
+        dmg.crash(dv, -(jx * right.x + jz * right.z), jx * fwd.x + jz * fwd.z);
         this.impact = Math.max(this.impact, dv);
       }
     }

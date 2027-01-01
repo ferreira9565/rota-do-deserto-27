@@ -91,8 +91,15 @@ export class Damage {
     this.hurt('motor', Math.max(0, e - 4) * 0.02);
   }
 
-  /** Pancada na carroçaria: variação brusca de velocidade em m/s; `side` >0 = pela direita. */
-  crash(dv: number, side: number) {
+  /** Pancadas por mostrar na carroçaria: força e direção de onde vieram, no referencial do carro. */
+  private hits: { dv: number; x: number; z: number }[] = [];
+  takeHits() {
+    return this.hits.length ? this.hits.splice(0) : this.hits;
+  }
+
+  /** Pancada na carroçaria: variação brusca de velocidade em m/s; `side` >0 = pela direita, `back` >0 = por trás. */
+  crash(dv: number, side: number, back = 0) {
+    if (this.hits.length < 8) this.hits.push({ dv, x: side / dv, z: back / dv });
     const e = Math.max(0, dv - 1.2);
     if (e > 0 && this.enabled) this.pull = clamp(this.pull - Math.sign(side || 1) * e * 0.06, -1, 1);
     this.hurt('direcao', e * 0.055);
