@@ -195,3 +195,6 @@ select:focus-visible, input:focus-visible { outline: 4px solid var(--perigo); ou
 #telemetria label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 6px; }
 #telemetria input { grid-column: 1 / -1; width: 100%; accent-color: #e9b44c; }
 #telemetria button { font: inherit; color: inherit; background: rgba(243, 234, 214, .14); border: 1px solid rgba(243, 234, 214, .35); border-radius: 3px; padding: 5px 8px; margin: 0 4px 4px 0; cursor: pointer; }
+
+.carga { height: 9px; border: 2px solid var(--tinta); background: #fff; }
+.carga i { display: block; height: 100%; width: 0; background: var(--tinta); transition: width .2s; }

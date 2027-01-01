@@ -46,7 +46,7 @@ Treino > Pista de testes. **F2** abre o painel: carga, deriva, patinagem e curso
 
 ## Simplificações conhecidas
 
-- Os sulcos mudam a altura e a firmeza, mas não prendem a roda de lado. No desenho continuam a ser riscas: o relevo é da fase 3.
+- Os sulcos mudam a altura e a firmeza, mas não prendem a roda de lado. Desde a fase 3 o desenho mostra-os com relevo junto ao carro.
 - As rodas sobem e descem a direito. Não há variação de sopé nem de convergência.
 - Os adversários que se veem seguem a pista e não usam esta física nem deixam sulcos.
 - O afundamento usa uma fórmula simples por carga, pressão e velocidade, não um modelo de solo completo.

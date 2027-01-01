@@ -6,7 +6,7 @@ Jogo 3D de rally-raid no browser: prólogo e doze etapas, do Algarve a Marraquex
 
 ## Jogar
 
-Precisa de Node 20.19 ou mais recente e de um browser com WebGL 2.
+Precisa de Node 20.19 ou mais recente e de um browser com WebGPU ou WebGL 2. O jogo escolhe sozinho; `?webgl` no endereço força o segundo.
 
 ```bash
 npm install && npm run dev
@@ -46,7 +46,7 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Telemetria (Ultimate) | F2 | |
 | Pausa | P ou Esc | Start |
 
-Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta) e as sombras. Se o computador não chegar aos 60 fps, o jogo reduz sozinho a qualidade e a resolução.
+Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras e o arrastamento de movimento. Se o computador não chegar aos 60 fps, o jogo reduz sozinho a qualidade e a resolução.
 
 As ajudas à condução (ABS, tração, estabilidade e caixa automática) ligam-se e desligam-se uma a uma, também nas Opções. Com todas desligadas tens a simulação completa. Com caixa manual, reparar e acertar passam para os cliques dos manípulos do comando.
 
@@ -75,15 +75,15 @@ src/
   rally/     cronómetro, penalizações, classificações, bivouac e adversários em pista
   save/      gravação em localStorage
   game/      sessão: junta simulação, regras e desenho
-  gfx/       pós-processamento e níveis de qualidade
+  gfx/       atmosfera, pós-processamento, recursos e níveis de qualidade
   ui/ audio/ fx/ core/
 tests/       física, etapas, veículos, rali e gravação
 ```
 
-O modelo físico, os alvos e as medições estão em `docs/fisica.md`; o estado de partida em `docs/diagnostico.md`. Em Treino há uma pista de testes, e F2 mostra a telemetria. `ferramentas/capturas.cjs` repete as capturas de comparação.
+O modelo físico, os alvos e as medições estão em `docs/fisica.md`; os gráficos em `docs/graficos.md`; o estado de partida em `docs/diagnostico.md`. Em Treino há uma pista de testes, e F2 mostra a telemetria. `ferramentas/capturas.cjs` repete as capturas de comparação.
 
 Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do dia, tempestades) e `src/data/vehicles.ts` (massa, motor, suspensão, areia). Se mudares a geração de uma etapa, corre `npm test`: o tempo de referência `ref` tem de ficar a menos de 6 % do que o piloto automático faz, porque é dele que saem os tempos dos adversários.
 
 `?auto` no endereço liga o piloto automático e `?s=2000` faz partir do metro 2000.
 
-Terreno, veículos e sons são gerados por código. Não há ficheiros de imagem, modelos ou áudio.
+O chão, as rochas e os arbustos usam fotografia CC0 guardada em `public/`; a origem está em `ASSETS.md`. O Ultimate é um modelo próprio, descrito em `docs/modelos.md`. Os sons e os restantes veículos são gerados por código.

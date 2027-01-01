@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshBasicNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { screenLevel } from '../gfx/post';
+import { movingMrt } from '../gfx/motion';
+import { T, type N } from '../gfx/tsl';
 import type { VehicleSpec } from '../data/vehicles';
 import type { Sim } from '../physics/sim';
 
@@ -13,29 +17,32 @@ type V = [number, number, number];
 const FINISH: Record<string, V> = { [DARK]: [0.72, 0, 0], [METAL]: [0.34, 0.85, 0], [GLASS]: [0.05, 0.2, 0], [LAMP]: [0.15, 0, 1], [RUBBER]: [0.93, 0, 0], '#c9c4b8': [0.36, 0.7, 0], '#6f6a52': [0.95, 0, 0] };
 const PAINT: V = [0.3, 0, 0];
 
+/** Material simples de uma peça do veículo. */
+function still(o: THREE.MeshStandardMaterialParameters) {
+  const m = new MeshStandardNodeMaterial(o);
+  m.mrtNode = movingMrt();
+  return m;
+}
+/** Ecrã ou papel iluminado: lê-se com qualquer exposição. */
+export function screenMaterial(map: THREE.Texture) {
+  const m = new MeshBasicNodeMaterial({ fog: false });
+  m.mrtNode = movingMrt();
+  m.colorNode = T.texture(map).rgb.mul(screenLevel);
+  return m;
+}
+
 /** Tinta, vidro, metal e borracha num só material, com o pó que se vai acumulando. */
-function carMaterial(dirt: { value: number }, dirtCol: { value: THREE.Color }): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, color: '#d9d9d9' });
-  m.onBeforeCompile = (s) => {
-    s.uniforms.uDirt = dirt;
-    s.uniforms.uDirtCol = dirtCol;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aMat; varying vec3 vMat; varying vec3 vP; varying float vUp;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat; vP = position; vUp = normalize(mat3(modelMatrix) * normal).y;');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMat; varying vec3 vP; varying float vUp; uniform float uDirt; uniform vec3 uDirtCol; float gDirt;')
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        { vec3 q = vP * 3.1; float n = sin(q.x * 2.3 + sin(q.z * 1.7)) * sin(q.y * 3.1 + sin(q.x * 1.3)) * sin(q.z * 2.1 + q.y) * 0.5 + 0.5;
-          float low = 1.0 - smoothstep(0.0, 0.85, vP.y);
-          gDirt = clamp(uDirt * (low * 0.95 + max(vUp, 0.0) * 0.45 + 0.12) * (0.6 + n * 0.8), 0.0, 0.86);
-          diffuseColor.rgb = mix(diffuseColor.rgb, uDirtCol, gDirt); }`,
-      )
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(vMat.x, 0.95, gDirt);')
-      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y * (1.0 - gDirt);')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vMat.z * vec3(1.0, 0.9, 0.7) * 1.1;');
-  };
+function carMaterial(dirt: { value: number }, dirtCol: { value: THREE.Color }): MeshPhysicalNodeMaterial {
+  const m = new MeshPhysicalNodeMaterial({ vertexColors: true });
+  m.mrtNode = movingMrt();
+  const mat = T.attribute('aMat', 'vec3'), P: N = T.positionGeometry, q = P.mul(3.1);
+  const n = T.sin(q.x.mul(2.3).add(T.sin(q.z.mul(1.7)))).mul(T.sin(q.y.mul(3.1).add(T.sin(q.x.mul(1.3))))).mul(T.sin(q.z.mul(2.1).add(q.y))).mul(0.5).add(0.5);
+  const k = T.reference('value', 'float', dirt), col = T.reference('value', 'color', dirtCol);
+  const g = k.mul(T.smoothstep(0.85, 0, P.y).mul(0.95).add(T.normalWorldGeometry.y.max(0).mul(0.45)).add(0.12)).mul(n.mul(0.8).add(0.6)).clamp(0, 0.86);
+  m.colorNode = T.mix(T.attribute('color', 'vec3').mul(0.85), col, g);
+  m.roughnessNode = T.mix(mat.x, 0.95, g);
+  m.metalnessNode = mat.y.mul(g.oneMinus());
+  m.emissiveNode = T.vec3(1, 0.9, 0.7).mul(mat.z).mul(1.1);
   return m;
 }
 
@@ -368,7 +375,7 @@ export class VehicleModel {
     this.tilt.add(this.shell);
     const kit = new Kit(), plates = shell(kit, spec, livery);
     mesh(kit.geometry(), this.shell);
-    const num = new THREE.MeshStandardMaterial({ roughness: 0.4, map: numberTexture(livery.num) });
+    const num = still({ roughness: 0.4, map: numberTexture(livery.num) });
     const plate = (w: number, p: V, ry: number) => {
       const o = mesh(new THREE.PlaneGeometry(w, w * 0.62), this.shell, num);
       o.position.set(...p);
@@ -392,7 +399,7 @@ export class VehicleModel {
       this.wheels.push({ yaw, spin: mesh(wg, yaw), i });
     }
     if (!spec.bike) {
-      this.arms = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.5 }), 12);
+      this.arms = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 8), still({ color: '#ffffff', roughness: 0.45, metalness: 0.5 }), 12);
       const metal = new THREE.Color(METAL), acc = new THREE.Color(livery.accent);
       for (let i = 0; i < 12; i++) this.arms.setColorAt(i, i % 3 === 2 ? acc : metal);
       this.arms.castShadow = true;
@@ -404,7 +411,7 @@ export class VehicleModel {
 
   private buildCockpit(L: Livery, mesh: (g: THREE.BufferGeometry, p: THREE.Object3D, m?: THREE.Material) => THREE.Mesh) {
     const s = this.spec, cp = this.cockpit, soft = '#5b554d', frame = '#48433c';
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#1a1713' });
+    const mat = still({ vertexColors: true, emissive: '#1a1713' });
     this.tilt.add(cp);
     cp.visible = false;
     // o interior foi desenhado para os olhos do Ultimate; os outros deslocam-no
@@ -438,8 +445,8 @@ export class VehicleModel {
     this.screen = c.getContext('2d')!;
     this.screenTex = new THREE.CanvasTexture(c);
     this.screenTex.colorSpace = THREE.SRGBColorSpace;
-    const scr = mesh(new THREE.PlaneGeometry(0.3, 0.19), cp, new THREE.MeshBasicMaterial({ map: this.screenTex }));
-    const back = mesh(new THREE.BoxGeometry(0.33, 0.22, 0.03), cp, new THREE.MeshLambertMaterial({ color: DARK }));
+    const scr = mesh(new THREE.PlaneGeometry(0.3, 0.19), cp, screenMaterial(this.screenTex));
+    const back = mesh(new THREE.BoxGeometry(0.33, 0.22, 0.03), cp, still({ color: DARK }));
     this.speedScreen = [scr, back];
     if (s.bike) {
       this.speedScreen.forEach((o, i) => {
@@ -458,8 +465,8 @@ export class VehicleModel {
   mountRoadbook(tex: THREE.Texture) {
     const h = this.spec.bike ? 0.34 : 0.4, w = (h * 720) / 860;
     const g = new THREE.Group();
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.025, h + 0.025, 0.02), new THREE.MeshLambertMaterial({ color: DARK }));
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), screenMaterial(tex));
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w + 0.025, h + 0.025, 0.02), still({ color: DARK }));
     b.position.z = -0.012;
     g.add(p, b);
     if (this.spec.bike) {
@@ -477,7 +484,7 @@ export class VehicleModel {
     this.root.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
-      const k = m.material as THREE.MeshLambertMaterial | undefined;
+      const k = m.material as THREE.MeshStandardMaterial | undefined;
       k?.map?.dispose();
       k?.dispose();
       if (o instanceof THREE.InstancedMesh) o.dispose();
@@ -572,3 +579,6 @@ export class VehicleModel {
     this.screenTex!.needsUpdate = true;
   }
 }
+
+/** O que a sessão pede a qualquer modelo de veículo. */
+export type VehicleView = Pick<VehicleModel, 'root' | 'spec' | 'dirt' | 'dirtColor' | 'lean' | 'dispose' | 'setInterior' | 'update' | 'updateGhost' | 'setBrake' | 'drawScreen' | 'mountRoadbook'> & { lod?(d: number): void };

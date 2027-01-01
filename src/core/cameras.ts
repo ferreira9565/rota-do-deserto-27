@@ -7,7 +7,7 @@ export const CAMERAS = ['Perseguição', 'Capô', 'Interior'] as const;
 
 export class CameraRig {
   mode = 0;
-  readonly cam = new THREE.PerspectiveCamera(62, 1, 0.08, 2600);
+  readonly cam = new THREE.PerspectiveCamera(46, 1, 0.25, 12000);
   private yaw = 0;
   private y = 0;
   private dist = 8;
@@ -17,6 +17,7 @@ export class CameraRig {
   private lastV = new THREE.Vector3();
   /** Aceleração sentida a bordo, suavizada: frente, lado, cima (m/s²). */
   private g = new THREE.Vector3();
+  private g0 = new THREE.Vector3();
 
   constructor(private terrain: Terrain, private view: VehicleSpec['camera']) {
     this.dist = view.dist;
@@ -27,6 +28,7 @@ export class CameraRig {
     this.yaw = Math.atan2(-f.x, -f.z);
     this.y = car.position.y;
     this.g.set(0, 0, 0);
+    this.g0.set(0, 0, 0);
     this.lastV.set(NaN, 0, 0);
   }
 
@@ -43,7 +45,10 @@ export class CameraRig {
     const v = new THREE.Vector3(vel.x, vel.y, vel.z);
     if (dt > 0 && !Number.isNaN(this.lastV.x)) {
       const a = this.lastV.negate().add(v).divideScalar(dt).clampLength(0, 25), r = new THREE.Vector3(1, 0, 0).applyQuaternion(car.quaternion), g = this.g;
-      g.set(damp(g.x, a.dot(f), 6, dt), damp(g.y, a.dot(r), 6, dt), damp(g.z, a.y, 9, dt));
+      // dois filtros seguidos: o pescoço amortece as pancadas, não as copia
+      const q = this.g0;
+      q.set(damp(q.x, a.dot(f), 7, dt), damp(q.y, a.dot(r), 7, dt), damp(q.z, a.y, 7, dt));
+      g.set(damp(g.x, q.x, 7, dt), damp(g.y, q.y, 7, dt), damp(g.z, q.z, 7, dt));
     }
     this.lastV.copy(v);
     if (this.mode === 0) {
@@ -57,7 +62,7 @@ export class CameraRig {
       const d = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
       this.yaw += d * (1 - Math.exp(-dt * 5.2));
       this.y = damp(this.y, car.position.y, 9, dt);
-      this.dist = damp(this.dist, this.view.dist + fast * 1.9 + clamp(this.g.x * 0.09, -0.9, 0.7), 4, dt);
+      this.dist = damp(this.dist, this.view.dist * 1.34 + fast * 1.5 + clamp(this.g.x * 0.09, -0.9, 0.7), 4, dt);
       const px = car.position.x + Math.sin(this.yaw) * this.dist, pz = car.position.z + Math.cos(this.yaw) * this.dist;
       const ground = this.terrain.height(px, pz) + 1.1;
       cam.position.set(px, Math.max(this.y + this.view.height, ground), pz);
@@ -78,10 +83,18 @@ export class CameraRig {
       cam.rotateX(-0.045 + clamp(g.x * 0.0022, -0.025, 0.02) * k);
       cam.rotateZ(lean * 0.7 + (lean ? 0 : clamp(g.y * 0.004, -0.04, 0.04) * k));
     }
-    const s = (this.shake * 0.05 + rough * fast * 0.25) * (this.mode === 0 ? 1 : 0.35);
+    // a bordo, o tremor vem do próprio chassis; atrás, só um eco do que a suspensão não filtra
+    const s = (this.shake * 0.05 + (this.mode === 0 ? rough * fast * 0.07 : 0)) * (this.mode === 0 ? 1 : 0.35);
+    if (this.mode === 0) cam.translateY(clamp(-this.g.z * 0.004, -0.05, 0.05));
     cam.position.y += Math.sin(this.t * 47) * s;
     cam.position.x += Math.sin(this.t * 39 + 1) * s * 0.6;
-    const fov = (this.mode === 2 ? 68 : 60) + fast * 13 + (cam.aspect < 1 ? 14 : 0);
+    // perto do vidro é preciso ver a 10 cm; cá fora ganha-se precisão ao longe
+    const near = this.mode === 0 ? 0.25 : 0.06;
+    if (near !== cam.near) {
+      cam.near = near;
+      cam.updateProjectionMatrix();
+    }
+    const fov = (this.mode === 2 ? 62 : this.mode === 1 ? 55 : 46) + fast * 5 + (cam.aspect < 1 ? 14 : 0);
     if (Math.abs(fov - cam.fov) > 0.05) {
       cam.fov = damp(cam.fov, fov, 4, dt);
       cam.updateProjectionMatrix();

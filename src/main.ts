@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import { WebGPURenderer } from 'three/webgpu';
+import { loadAssets } from './gfx/assets';
 import { Post, type Quality } from './gfx/post';
+import { loadBrands } from './vehicle/carModel';
 import './ui/style.css';
 import { EngineSound } from './audio/engineSound';
 import { Input } from './core/input';
@@ -37,13 +40,23 @@ function field(order: string[], rows: Row[], cat: VehicleId): SessionOpts['field
 
 async function boot() {
   const params = new URLSearchParams(location.search), save = new Save(), opt = save.loadOptions();
-  const renderer = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('cena'), antialias: true, powerPreference: 'high-performance' });
+  // WebGPU quando existe; senão o mesmo código corre em WebGL 2 (?webgl força-o)
+  const renderer = new WebGPURenderer({ canvas: $<HTMLCanvasElement>('cena'), antialias: false, powerPreference: 'high-performance', forceWebGL: params.has('webgl') });
+  await renderer.init();
+  // placa que perde o dispositivo WebGPU: recomeça em WebGL 2, com a gravação intacta
+  renderer.onDeviceLost = () => {
+    if (params.has('webgl')) return;
+    params.set('webgl', '');
+    location.search = params.toString();
+  };
   renderer.shadowMap.enabled = opt.sombras;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
   let ratio = Math.min(devicePixelRatio, 1.5);
   const post = new Post(renderer, matchMedia('(pointer: coarse)').matches ? (Math.min(opt.qualidade, 1) as Quality) : opt.qualidade);
+  post.motion = opt.arrasto;
+  $('folha').innerHTML = '<h1>A carregar o deserto…</h1><div class="carga"><i id="carga"></i></div>';
+  const brands = loadBrands();
+  const assets = await loadAssets(renderer, (k) => ($('carga').style.width = `${Math.round(k * 100)}%`));
   const hud = new Hud(), sound = new EngineSound(), input = new Input();
   sound.volume = opt.som;
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -74,17 +87,19 @@ async function boot() {
     $('hud').hidden = $('toque').hidden = true;
     state = 'menu';
     await new Promise((r) => setTimeout(r, 30));
+    post.reset(1);
     session?.dispose();
     session = null;
     hud.reset();
     const train = kind === 'treino', level = DIFFICULTIES[rally && kind === 'rali' ? rally.level : opt.level];
     const o: SessionOpts = {
-      spec: vehicleById(cat), level, voice: opt.voz, voiceVolume: opt.vozVolume, auto: params.has('auto'), startAt: params.has('s') ? Number(params.get('s')) : undefined, shadowSize: post.quality === 2 ? 4096 : 2048,
+      spec: vehicleById(cat), level, voice: opt.voz, voiceVolume: opt.vozVolume, auto: params.has('auto'), startAt: params.has('s') ? Number(params.get('s')) : undefined, assets, quality: post.quality,
       terrain: train ? (place === 'testes' ? new TestTrack() : new TrainingTerrain()) : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
       best: train ? save.best(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`) : null, onLap: (t) => save.record(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
+    post.reset(session.exposure);
     assist();
     resize();
     Object.assign(window, { __jogo: { session, renderer, post } });
@@ -149,6 +164,7 @@ async function boot() {
         options(back);
       });
     wire('o-qualidade', (e) => (post.quality = opt.qualidade = Number(e.value) as Quality));
+    wire('o-arrasto', (e) => (post.motion = opt.arrasto = e.checked));
     wire('o-sombras', (e) => {
       opt.sombras = e.checked;
       renderer.shadowMap.enabled = e.checked;
@@ -340,6 +356,7 @@ async function boot() {
     if (document.hidden && state === 'drive') pause();
   });
 
+  await brands;
   await load();
   title();
   let then = performance.now(), slow = 0;
@@ -350,7 +367,7 @@ async function boot() {
     input.pollMenu(state !== 'drive');
     session.frame(Math.min(raw, 0.1), state, renderer.domElement.height);
     if (!session) return;
-    session.render(post);
+    session.render(post, Math.min(raw, 0.1));
     // se o portátil não chega aos 60 fps, baixa a resolução aos poucos
     slow = state === 'drive' && raw > 0.021 && raw < 0.2 ? slow + 1 : Math.max(0, slow - 2);
     if (slow > 90 && post.quality > 0 && (ratio <= 1 || post.quality === 2)) {
@@ -367,5 +384,5 @@ async function boot() {
 
 boot().catch((e) => {
   console.error(e);
-  $('folha').innerHTML = '<h1>Não foi possível iniciar</h1><p class="sub">O jogo precisa de WebGL 2 e WebAssembly. Experimenta num browser recente.</p>';
+  $('folha').innerHTML = '<h1>Não foi possível iniciar</h1><p class="sub">O jogo precisa de WebGPU ou WebGL 2, e de WebAssembly. Experimenta num browser recente.</p>';
 });

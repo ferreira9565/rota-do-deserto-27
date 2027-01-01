@@ -4,23 +4,31 @@ import { Noise2 } from '../core/noise';
 import { N_SURF, S } from '../data/surfaces';
 import type { Palette } from './palette';
 import { CHUNK, CHUNK_CELLS, heightGrid, type Terrain } from './terrain';
-import { makeTerrainMaterial, type GroundUniforms } from './terrainMaterial';
+import { FAR } from './sky';
+import { groundMaterial } from './terrainMaterial';
+import { NearGround } from './nearGround';
+import type { Assets } from '../gfx/assets';
+import { T } from '../gfx/tsl';
 
-const LEVELS = 5; // 64 m, 128 m, 256 m, 512 m, 1024 m
+const LEVELS = 7; // de 64 m a 4096 m
 const ROOT = CHUNK << (LEVELS - 1);
-const VIEW = 1700;
+const VIEW = FAR;
 
 interface Node { mesh: THREE.Mesh; used: number }
 
-/** Terreno em quadtree: células de 2 m ao pé do carro, até 32 m no horizonte. */
+/** Terreno em quadtree: células de 2 m ao pé do carro, até 128 m no horizonte, a 6 km. */
 export class TerrainView {
   readonly group = new THREE.Group();
   private nodes = new Map<string, Node>();
   private queue: { key: string; lvl: number; cx: number; cz: number; pri: number }[] = [];
   private queued = new Set<string>();
   private frame = 0;
-  readonly uniforms: GroundUniforms = { uSunV: { value: new THREE.Vector3(0, 1, 0) }, uT: { value: 0 }, uCar: { value: new THREE.Vector4(0, 0, 1, 0) }, uCarSize: { value: new THREE.Vector3(1, 2, 0) }, uCloud: { value: 0 } };
-  private mat = makeTerrainMaterial(this.uniforms);
+  readonly uT = T.uniform(0);
+  readonly uCloud = T.uniform(0);
+  readonly near: NearGround;
+  private mat: THREE.Material;
+  private ws = new Float32Array(N_SURF);
+  private tmp = new THREE.Color();
   private index: THREE.BufferAttribute;
   private cols: THREE.Color[];
   private alt: THREE.Color[];
@@ -28,13 +36,23 @@ export class TerrainView {
   private slopeCol: THREE.Color;
   private tint: Noise2;
 
-  constructor(private terrain: Terrain, pal: Palette) {
+  constructor(private terrain: Terrain, pal: Palette, assets: Assets, quality: number) {
     this.cols = pal.ground.map((c) => new THREE.Color(c));
     this.alt = pal.groundAlt.map((c) => new THREE.Color(c));
-    this.markCol = new THREE.Color(pal.mark);
+    this.markCol = new THREE.Color(pal.mark).multiplyScalar(1.12);
     this.slopeCol = new THREE.Color(pal.slope);
     this.tint = new Noise2(terrain.seed + 11);
     this.index = new THREE.BufferAttribute(buildIndex(), 1);
+    const t = terrain, cellN = new THREE.Vector3();
+    this.near = new NearGround((x, z, o) => {
+      const e = CHUNK / CHUNK_CELLS;
+      o.h = t.height(x, z);
+      cellN.set(t.height(x - e, z) - t.height(x + e, z), 2 * e, t.height(x, z - e) - t.height(x, z + e)).normalize();
+      o.n.copy(cellN);
+      o.lee = this.paint(x, z, cellN.y, o.c, o.mix);
+    }, assets, quality, this.uT, this.uCloud);
+    this.group.add(this.near.mesh);
+    this.mat = groundMaterial(assets, { color: T.attribute('color', 'vec3'), mix: T.attribute('aMix', 'vec4'), normal: T.normalLocal, lee: T.attribute('aLee', 'float') }, quality, this.uT, this.uCloud, this.near.zone);
   }
 
   /** `budget` = blocos a gerar neste fotograma. */
@@ -110,14 +128,39 @@ export class TerrainView {
     own.mesh.visible = true;
   }
 
+  /** Cor da região e pesos das camadas num ponto; devolve a face de escorregamento. */
+  private paint(x: number, z: number, ny: number, c: THREE.Color, mix: THREE.Vector4): number {
+    const ws = this.terrain.weights(x, z, this.ws), tmp = this.tmp, mark = this.terrain.trackMark(x, z);
+    const t = clamp01(0.5 + this.tint.get(x / 83, z / 83) * 0.7 + this.tint.get(x / 23, z / 23) * 0.35);
+    c.setRGB(0, 0, 0);
+    for (let k = 0; k < N_SURF; k++) {
+      if (ws[k] === 0) continue;
+      tmp.copy(this.cols[k]).lerp(this.alt[k], t);
+      c.r += tmp.r * ws[k];
+      c.g += tmp.g * ws[k];
+      c.b += tmp.b * ws[k];
+    }
+    const loose = ws[S.areiaMole] + ws[S.duna];
+    c.lerp(this.slopeCol, smoothstep(0.93, 0.78, ny) * (1 - loose - ws[S.areiaDura] * 0.75) * 0.75);
+    c.lerp(this.markCol, mark * 0.9);
+    mix.set(loose, ws[S.areiaDura], ws[S.pedra], mark);
+    return smoothstep(0.9, 0.84, ny) * ws[S.duna];
+  }
+
+  dispose() {
+    for (const n of this.nodes.values()) n.mesh.geometry.dispose();
+    this.mat.dispose();
+    this.near.dispose();
+  }
+
   private build(lvl: number, cx: number, cz: number): THREE.Mesh {
     const size = CHUNK << lvl, n = CHUNK_CELLS, step = size / n;
     const x0 = cx * size, z0 = cz * size, w = n + 3;
     const g = heightGrid(this.terrain, x0, z0, size, n);
     const v = n + 1, count = v * v + v * 4;
     const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
-    const col = new Float32Array(count * 3), mix = new Float32Array(count * 3);
-    const ws = new Float32Array(N_SURF), c = new THREE.Color(), tmp = new THREE.Color();
+    const col = new Float32Array(count * 3), mix = new Float32Array(count * 4), lee = new Float32Array(count);
+    const c = new THREE.Color(), mx = new THREE.Vector4();
     let minY = Infinity, maxY = -Infinity;
     for (let j = 0; j < v; j++)
       for (let i = 0; i < v; i++) {
@@ -133,26 +176,11 @@ export class TerrainView {
         nor[q] = nx / l;
         nor[q + 1] = ny / l;
         nor[q + 2] = nz / l;
-        this.terrain.weights(x, z, ws);
-        const mark = this.terrain.trackMark(x, z);
-        const t = clamp01(0.5 + this.tint.get(x / 83, z / 83) * 0.7 + this.tint.get(x / 23, z / 23) * 0.35);
-        c.setRGB(0, 0, 0);
-        for (let k = 0; k < N_SURF; k++) {
-          if (ws[k] === 0) continue;
-          tmp.copy(this.cols[k]).lerp(this.alt[k], t);
-          c.r += tmp.r * ws[k];
-          c.g += tmp.g * ws[k];
-          c.b += tmp.b * ws[k];
-        }
-        const sand = ws[S.areiaDura] * 0.75 + ws[S.areiaMole] + ws[S.duna];
-        c.lerp(this.slopeCol, smoothstep(0.93, 0.78, ny / l) * (1 - sand) * 0.75);
-        c.lerp(this.markCol, mark * 0.75);
+        lee[q / 3] = this.paint(x, z, ny / l, c, mx);
         col[q] = c.r;
         col[q + 1] = c.g;
         col[q + 2] = c.b;
-        mix[q] = sand;
-        mix[q + 1] = ws[S.pedra];
-        mix[q + 2] = mark;
+        mix.set([mx.x, mx.y, mx.z, mx.w], (q / 3) * 4);
       }
     // saia: tapa as fendas entre níveis de pormenor
     const drop = step * 1.6 + 0.5;
@@ -164,15 +192,17 @@ export class TerrainView {
           pos[dst + k] = pos[src + k];
           nor[dst + k] = nor[src + k];
           col[dst + k] = col[src + k];
-          mix[dst + k] = mix[src + k];
         }
+        for (let k = 0; k < 4; k++) mix[(dst / 3) * 4 + k] = mix[(src / 3) * 4 + k];
+        lee[dst / 3] = lee[src / 3];
         pos[dst + 1] -= drop;
       }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 3));
+    geo.setAttribute('aMix', new THREE.BufferAttribute(mix, 4));
+    geo.setAttribute('aLee', new THREE.BufferAttribute(lee, 1));
     geo.setIndex(this.index);
     const mid = (minY - drop + maxY) / 2;
     geo.boundingSphere = new THREE.Sphere(
@@ -182,7 +212,7 @@ export class TerrainView {
     const mesh = new THREE.Mesh(geo, this.mat);
     mesh.position.set(x0, 0, z0);
     mesh.receiveShadow = true;
-    mesh.castShadow = lvl <= 1;
+    mesh.castShadow = lvl <= 2;
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
     return mesh;

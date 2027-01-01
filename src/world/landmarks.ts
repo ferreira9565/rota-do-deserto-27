@@ -18,7 +18,7 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
     g.add(o);
   };
   const H = t.houses, base = H.map((h) => t.height(h.x, h.z));
-  const wall = new THREE.MeshLambertMaterial({ color: '#ffffff' });
+  const wall = new THREE.MeshStandardMaterial({ color: '#ffffff' });
   // casas caiadas no Algarve, taipa em Marrocos
   const white = t.stage.gen!.regiao === 'algarve';
   const [dark, light] = white ? ['#e6e0d2', '#f7f3e8'] : ['#b97f55', '#d6a77b'];
@@ -34,7 +34,7 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
     m.compose(new THREE.Vector3(h.x, base[i] + h.h + 0.12, h.z), q.setFromAxisAngle(Y, h.rot), new THREE.Vector3(h.w + 0.3, 0.3, h.d + 0.3));
     return white ? new THREE.Color('#b5573a') : adobe(h.tint).multiplyScalar(0.82);
   });
-  inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: '#3f5a5e' }), H.length, (i) => {
+  inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#3f5a5e' }), H.length, (i) => {
     const h = H[i], p = t.track, k = p.nearest(h.x, h.z, { dist: 0, s: 0, side: 0 });
     const sgn = k.dist < Infinity ? k.side : 1; // porta virada à rua
     q.setFromAxisAngle(Y, h.rot);
@@ -44,11 +44,11 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
   // palmeiras
   const P = t.palms;
   const trunk = new THREE.CylinderGeometry(0.15, 0.24, 1, 6).translate(0, 0.5, 0);
-  inst(trunk, new THREE.MeshLambertMaterial({ color: '#80603f' }), P.length, (i) => {
+  inst(trunk, new THREE.MeshStandardMaterial({ color: '#80603f' }), P.length, (i) => {
     const p = P[i];
     m.compose(new THREE.Vector3(p.x, t.height(p.x, p.z) - 0.3, p.z), q.setFromAxisAngle(Y, p.rot), new THREE.Vector3(1, p.h, 1));
   });
-  inst(frondGeometry(), new THREE.MeshLambertMaterial({ color: '#5a7033', side: THREE.DoubleSide }), P.length, (i) => {
+  inst(frondGeometry(), new THREE.MeshStandardMaterial({ color: '#5a7033', side: THREE.DoubleSide }), P.length, (i) => {
     const p = P[i], s = 0.8 + p.h * 0.05;
     m.compose(new THREE.Vector3(p.x, t.height(p.x, p.z) - 0.35 + p.h, p.z), q.setFromAxisAngle(Y, p.rot), new THREE.Vector3(s, s, s));
   });
@@ -59,9 +59,9 @@ export function stageLandmarks(t: StageTerrain): THREE.Group {
       for (const k of [-1, 1]) {
         const x = p.x - p.dz * 6.4 * k, zz = p.z + p.dx * 6.4 * k, y = t.height(x, zz);
         const sign = new THREE.Group();
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshLambertMaterial({ color: '#d8d2c4' }));
-        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 20).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#cf2f12' }));
-        const face = new THREE.Mesh(new THREE.CircleGeometry(0.48, 20), new THREE.MeshLambertMaterial({ map: labelTexture(txt, bg, '#16130f', 256, 256, txt.length > 2 ? 100 : 150) }));
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6).translate(0, 1.3, 0), new THREE.MeshStandardMaterial({ color: '#d8d2c4' }));
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.05, 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#cf2f12' }));
+        const face = new THREE.Mesh(new THREE.CircleGeometry(0.48, 20), new THREE.MeshStandardMaterial({ map: labelTexture(txt, bg, '#16130f', 256, 256, txt.length > 2 ? 100 : 150) }));
         ring.position.y = face.position.y = 2.7;
         face.position.z = 0.04;
         sign.add(post, ring, face);

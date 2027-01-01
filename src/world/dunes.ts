@@ -5,7 +5,7 @@ import type { Noise2 } from '../core/noise';
 export interface DuneAt { h: number; crest: number; lee: number }
 
 /**
- * Campo de dunas transversais: barlavento suave, crista viva, face de escorregamento íngreme.
+ * Campo de dunas em crescente: o centro alto fica para trás e as pontas baixas avançam com o vento; barlavento suave, crista viva, face de escorregamento íngreme.
  * `u` corre a favor do vento, `v` ao longo da crista.
  */
 export function duneField(n: Noise2, x: number, z: number, amp: number, out: DuneAt) {
@@ -16,17 +16,20 @@ export function duneField(n: Noise2, x: number, z: number, amp: number, out: Dun
   const k = Math.floor(cell), t = cell - k;
   // altura de cada crista varia ao longo dela: há sempre selas por onde passar
   const a0 = crestAmp(n, k, v0), a1 = crestAmp(n, k + 1, v0);
-  const split = 0.7;
+  const split = 0.735 + 0.13 * (1 - a0);
   let h: number, near: number, lee = 0;
   if (t < split) {
     const p = t / split;
-    h = a0 * Math.pow(p, 1.55);
+    // dunas secundárias a subir o barlavento
+    const m = u / 21 + n.get(v0 / 40, u / 90) * 0.9, r = m - Math.floor(m);
+    h = a0 * Math.pow(p, 1.5) + (r < 0.75 ? r / 0.75 : (1 - r) * 4) * 0.055 * Math.sin(Math.PI * p) * a0;
     near = p;
   } else {
     const q = (t - split) / (1 - split);
-    h = a0 * (1 - smoothstep(0, 1, q) * 0.35 - q * 0.65);
+    // face a direito no ângulo de repouso, com o pé espraiado
+    h = a0 * (q < 0.72 ? 1 - q * 1.25 : 0.1 * ((1 - q) / 0.28) ** 2);
     near = 1 - q * 0.6;
-    lee = smoothstep(0, 0.12, q) * (1 - smoothstep(0.75, 1, q)) * smoothstep(0.35, 0.6, a0);
+    lee = smoothstep(0, 0.04, q) * (1 - smoothstep(0.75, 1, q)) * smoothstep(0.35, 0.6, a0);
   }
   h *= amp;
   // vale entre dunas ligeiramente ondulado

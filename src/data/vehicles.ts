@@ -92,7 +92,7 @@ export const ULTIMATE: VehicleSpec = {
     steer: { lock: 0.56, rate: 2.6 },
     dragArea: 1.9, fuelPerMetre: 0.014,
   },
-  camera: { dist: 6.6, height: 2.35, hood: [0, 1.2, -0.95], eye: [-0.3, 1.2, 0.14] },
+  camera: { dist: 6.6, height: 2.35, hood: [0, 1.2, -0.95], eye: [-0.36, 1.205, 0.12] },
   sound: { pulses: 3, growl: 2.4, bright: 1 }, pace: 1.06,
 };
 

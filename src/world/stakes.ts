@@ -15,8 +15,8 @@ export function trainingMarkers(t: Terrain): THREE.Group {
     const p = tr.pointAt(s);
     for (const k of [-1, 1]) spots.push([p.x - p.dz * 6.6 * k, p.z + p.dx * 6.6 * k, Math.atan2(-p.dz * k, p.dx * k)]);
   }
-  const a = new THREE.InstancedMesh(pole, new THREE.MeshLambertMaterial({ color: '#f3ead6' }), spots.length);
-  const b = new THREE.InstancedMesh(flag, new THREE.MeshLambertMaterial({ color: '#d8401f', side: THREE.DoubleSide }), spots.length);
+  const a = new THREE.InstancedMesh(pole, new THREE.MeshStandardMaterial({ color: '#f3ead6' }), spots.length);
+  const b = new THREE.InstancedMesh(flag, new THREE.MeshStandardMaterial({ color: '#d8401f', side: THREE.DoubleSide }), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach(([x, z, r], i) => {
     m.makeRotationY(-r).setPosition(x, t.height(x, z) - 0.05, z);
@@ -51,14 +51,14 @@ export function labelTexture(text: string, bg: string, fg: string, w: number, h:
 /** Pórtico sobre a pista. */
 export function arch(t: Terrain, s: number, text: string): THREE.Group {
   const p = t.track.pointAt(s), a = new THREE.Group();
-  const red = new THREE.MeshLambertMaterial({ color: '#d8401f' }), cream = new THREE.MeshLambertMaterial({ color: '#f3ead6' });
+  const red = new THREE.MeshStandardMaterial({ color: '#d8401f' }), cream = new THREE.MeshStandardMaterial({ color: '#f3ead6' });
   for (const k of [-1, 1]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.9, 7.5, 0.9), red);
     leg.position.set(k * 7.2, 2.2, 0);
     leg.castShadow = true;
     a.add(leg);
   }
-  const face = new THREE.MeshLambertMaterial({ map: labelTexture(text, '#f3ead6', '#1b1712', 1024, 112, 72) });
+  const face = new THREE.MeshStandardMaterial({ map: labelTexture(text, '#f3ead6', '#1b1712', 1024, 112, 72) });
   const beam = new THREE.Mesh(new THREE.BoxGeometry(15.3, 1.6, 0.9), [cream, cream, red, red, face, face]);
   beam.position.y = 6.2;
   beam.castShadow = true;
@@ -72,7 +72,7 @@ export function arch(t: Terrain, s: number, text: string): THREE.Group {
 export function stationBoards(t: TestTrack): THREE.Group {
   const g = new THREE.Group();
   for (const s of Object.values(STATIONS)) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshLambertMaterial({ map: labelTexture(s.nome, '#f3ead6', '#33322f', 640, 128, 62), side: THREE.DoubleSide }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshStandardMaterial({ map: labelTexture(s.nome, '#f3ead6', '#33322f', 640, 128, 62), side: THREE.DoubleSide }));
     const x = s.x + 7, z = s.z - 14;
     m.position.set(x, t.height(x, z) + 1.9, z);
     m.castShadow = true;

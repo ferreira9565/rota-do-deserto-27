@@ -5,7 +5,9 @@ import type { VehicleSpec } from '../data/vehicles';
 import type { Dust } from '../fx/dust';
 import { trailMaterial } from '../fx/trails';
 import type { PhysicsWorld } from '../vehicle/physicsWorld';
-import { VehicleModel, type Livery } from '../vehicle/vehicleModel';
+import { makeModel } from '../vehicle/models';
+import type { Livery, VehicleView } from '../vehicle/vehicleModel';
+import type { Assets } from '../gfx/assets';
 import type { StageTerrain } from '../world/stageTerrain';
 
 /** Perfil de andamento ao longo da pista, em fração do tempo total. */
@@ -52,7 +54,7 @@ export interface GhostInfo { nome: string; total: number; gap: number; livery: L
 
 /** Um adversário visível: segue a pista ao seu ritmo e levanta pó. */
 export class Ghost {
-  readonly model: VehicleModel;
+  readonly model: VehicleView;
   s = 0;
   private side = 0;
   private spin = 0;
@@ -63,8 +65,8 @@ export class Ghost {
   /** O jogador vai à frente dele? null = ainda sem referência. */
   behind: boolean | null = null;
 
-  constructor(readonly info: GhostInfo, private spec: VehicleSpec, private pace: PaceProfile, phys: PhysicsWorld, private lane: number) {
-    this.model = new VehicleModel(spec, 0, info.livery, false);
+  constructor(readonly info: GhostInfo, private spec: VehicleSpec, private pace: PaceProfile, phys: PhysicsWorld, private lane: number, assets: Assets) {
+    this.model = makeModel(spec, 0, info.livery, false, assets);
     this.body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0));
     const b = spec.body;
     this.collider = phys.world.createCollider(RAPIER.ColliderDesc.cuboid(b.half, (b.top - b.floor) / 2, (b.rear - b.front) / 2).setFriction(0.3), this.body);
@@ -135,9 +137,9 @@ export function earlierTracks(t: StageTerrain, count: number, spec: VehicleSpec)
         const s = i * 2.2, p = tr.pointAt(s);
         const off = Math.sin(s / (61 + r * 17) + r * 2.1) * (1 + r * 0.45) + Math.sin(s / 23 + r) * 0.3 + k * spec.halfTrack;
         for (const e of [-0.5, 0.5]) {
-          const o = off + e * w, x = p.x - p.dz * o, z = p.z + p.dx * o;
+          const o = off + e * w * 1.7, x = p.x - p.dz * o, z = p.z + p.dx * o;
           pos.push(x, t.height(x, z) + 0.05, z);
-          alpha.push(0.2 + 0.3 * Math.min(1, count / 5));
+          alpha.push(0.2 + 0.3 * Math.min(1, count / 5), e * 2);
         }
         if (i > 0) {
           const q = pos.length / 3;
@@ -147,9 +149,11 @@ export function earlierTracks(t: StageTerrain, count: number, spec: VehicleSpec)
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aA', new THREE.Float32BufferAttribute(alpha, 1));
+  g.setAttribute('aA', new THREE.Float32BufferAttribute(alpha, 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   g.setIndex(idx);
   const m = new THREE.Mesh(g, trailMaterial());
+  m.receiveShadow = true;
   m.frustumCulled = false;
   return m;
 }

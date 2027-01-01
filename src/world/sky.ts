@@ -1,122 +1,146 @@
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial, PMREMGenerator, type WebGPURenderer } from 'three/webgpu';
+import { CSMShadowNode } from 'three/examples/jsm/csm/CSMShadowNode.js';
+import { Atmosphere } from '../gfx/atmosphere';
+import { T, type N } from '../gfx/tsl';
+import { noiseTexture } from '../gfx/noise';
 import { sunDirection, type Palette } from './palette';
 
-/** Céu em gradiente, sol, neblina e luz com sombras que acompanham o carro. */
+/** Alcance do desenho: a névoa fecha o horizonte antes daqui. */
+export const FAR = 6200;
+
+/** Céu atmosférico, sol, sombras em cascata, luz ambiente e perspetiva aérea, todos da mesma conta. */
 export class Sky {
   readonly group = new THREE.Group();
   readonly sun: THREE.DirectionalLight;
-  private dome: THREE.Mesh;
   readonly dir: THREE.Vector3;
+  /** Cor e força do sol ao nível do chão. */
   readonly sunColor: THREE.Color;
-  readonly uT = { value: 0 };
-  private readonly fog: THREE.Fog;
-  private readonly clear: THREE.Color;
-  private readonly dusty: THREE.Color;
+  /** Luz difusa do céu (radiância média), para o pó. */
+  readonly ambient: THREE.Color;
+  readonly uT: N = T.uniform(0);
+  readonly air: Atmosphere;
+  private readonly dome: THREE.Mesh;
+  private readonly uStorm: N = T.uniform(0);
+  private readonly uHaze: N;
+  private readonly uSun: N;
+  private readonly uDusty: N;
+  private readonly power: number;
   private storm = 0;
-  private env: THREE.WebGLRenderTarget | null = null;
-  private uStorm = { value: 0 };
+  private env: THREE.RenderTarget | null = null;
+  private csm: CSMShadowNode | null = null;
 
-  constructor(scene: THREE.Scene, private pal: Palette, shadowSize = 2048) {
-    this.clear = new THREE.Color(pal.fog);
-    this.dusty = new THREE.Color(pal.dust).lerp(this.clear, 0.35);
+  constructor(scene: THREE.Scene, private pal: Palette, quality: number) {
     this.dir = sunDirection(pal);
-    this.sunColor = new THREE.Color(pal.sun);
-    const mat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {
-        top: { value: new THREE.Color(pal.skyTop) },
-        low: { value: new THREE.Color(pal.skyLow) },
-        fogC: { value: new THREE.Color(pal.fog) },
-        sunC: { value: new THREE.Color(pal.sun) },
-        sunD: { value: this.dir },
-        storm: this.uStorm,
-        ground: { value: new THREE.Color(pal.ground[0]) },
-        uT: this.uT,
-        uClouds: { value: pal.clouds },
-        uPeaks: { value: pal.peaks },
-        uEnv: { value: 0 },
-        dusty: { value: this.dusty },
-      },
-      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: /* glsl */ `
-        uniform vec3 top, low, fogC, sunC, sunD, dusty, ground; uniform float storm, uT, uClouds, uPeaks, uEnv; varying vec3 vD;
-        float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-        float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
-        // cristas de montanha: círculo no plano do ruído para fechar os 360 graus
-        float ridge(vec2 a, float f, float o){ float n = 0.0, k = 0.5; vec2 p = a * f + o; for (int i = 0; i < 5; i++) { n += k * (1.0 - abs(vn(p) * 2.0 - 1.0)); p = p * 2.1 + 3.7; k *= 0.5; } return n; }
-        void main(){
-          vec3 d = normalize(vD);
-          float h = max(d.y, 0.0), s = max(dot(d, sunD), 0.0);
-          vec3 c = mix(low, top, 1.0 - exp(-h * 4.4));
-          c = mix(fogC, c, smoothstep(0.0, 0.11, d.y));
-          // nuvens altas, esticadas pelo vento
-          if (d.y > 0.015) {
-            vec2 p = d.xz / (d.y + 0.13) * vec2(0.75, 1.5) + uT * vec2(0.006, 0.003);
-            float n = fbm(p + fbm(p * 1.7) * 0.7), m = smoothstep(0.62 - uClouds * 0.24, 0.98 - uClouds * 0.16, n) * smoothstep(0.015, 0.2, d.y);
-            float thick = smoothstep(0.55, 1.0, fbm(p + sunD.xz * 0.14 + fbm(p * 1.7) * 0.7));
-            vec3 lit = mix(vec3(1.0), sunC, 0.45) * (1.12 - thick * 0.4) + sunC * pow(s, 8.0) * 0.5;
-            c = mix(c, lit, m * 0.72);
-          }
-          c += sunC * (pow(s, 6.0) * 0.16 + pow(s, 60.0) * 0.28);
-          float disc = smoothstep(0.99945, 0.9997, s) * (1.0 - storm);
-          if (uPeaks > 0.0 && d.y < 0.2) {
-            vec2 a = normalize(d.xz);
-            for (int i = 0; i < 2; i++) {
-              float far = 1.0 - float(i), top1 = (ridge(a, 2.6 + float(i) * 1.7, 11.0 + float(i) * 9.0) - 0.42) * uPeaks * (0.1 + far * 0.045);
-              float k = smoothstep(top1 + 0.0016, top1 - 0.0016, d.y);
-              vec3 mc = mix(fogC, mix(ground, top, 0.45) * 0.62, (0.36 - far * 0.17) * smoothstep(-0.01, 0.05, d.y));
-              mc += sunC * pow(s, 5.0) * 0.14;
-              c = mix(c, mc, k * step(0.0, top1));
-              disc *= 1.0 - k;
-            }
-          }
-          c = mix(c, vec3(1.0, 0.95, 0.8) * 9.0, disc);
-          c = mix(c, dusty * (0.92 + d.y * 0.25), storm * (1.0 - smoothstep(0.35, 1.1, d.y) * 0.5));
-          if (uEnv > 0.5) c = mix(ground * 0.75, c, smoothstep(-0.04, 0.02, d.y));
-          gl_FragColor = vec4(c, 1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(2200, 24, 16), mat);
+    const ground = new THREE.Color(pal.ground[3]).lerp(new THREE.Color(pal.ground[0]), 0.5);
+    this.air = new Atmosphere(this.dir, pal.dustiness, new THREE.Color(pal.dust), ground);
+    const s = this.air.sunlight, m = Math.max(...s), a = this.air.mean();
+    this.power = m;
+    this.sunColor = new THREE.Color(s[0] / m, s[1] / m, s[2] / m);
+    this.ambient = new THREE.Color(a[0], a[1], a[2]);
+    this.uHaze = T.uniform(1 / pal.visibility);
+    this.uSun = T.uniform(this.dir);
+    const dusty = new THREE.Color(pal.dust).multiplyScalar(0.34 * m * Math.max(0.35, this.dir.y));
+    this.uDusty = T.uniform(dusty);
+
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(9000, 32, 24), this.domeMaterial(false, ground));
     this.dome.renderOrder = -1;
     this.dome.frustumCulled = false;
-    this.fog = new THREE.Fog(pal.fog, pal.haze[0], pal.haze[1]);
-    scene.fog = this.fog;
-    const hemi = new THREE.HemisphereLight(new THREE.Color(pal.hemiSky).lerp(this.sunColor, 0.45), pal.hemiGround, pal.hemiIntensity);
-    this.sun = new THREE.DirectionalLight(pal.sun, pal.sunIntensity);
+
+    // perspetiva aérea: a cor do ar é a do céu junto ao horizonte, nessa direção
+    const away = T.positionWorld.sub(T.cameraPosition), d = away.length();
+    const k = T.float(1).sub(T.exp(d.mul(this.uHaze).negate())).max(T.smoothstep(FAR * 0.72, FAR * 0.97, d));
+    const airColor = T.mix(this.sample(away.div(d).mul(T.vec3(1, 0, 1)).add(T.vec3(0, 0.012, 0)).normalize()), this.uDusty, this.uStorm);
+    (scene as unknown as { fogNode: N }).fogNode = T.fog(airColor, k);
+
+    this.sun = new THREE.DirectionalLight(this.sunColor, m);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(shadowSize, shadowSize);
     const c = this.sun.shadow.camera;
-    c.left = c.bottom = -48;
-    c.right = c.top = 48;
-    c.near = 10;
-    c.far = 420;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.09;
-    this.group.add(this.dome, hemi, this.sun, this.sun.target);
+    c.near = 1;
+    c.far = 700;
+    const size = quality === 2 ? 2048 : 1024;
+    this.sun.shadow.mapSize.set(size, size);
+    this.sun.shadow.bias = -0.0002;
+    this.sun.shadow.normalBias = 0.04;
+    if (quality > 0) {
+      this.csm = new CSMShadowNode(this.sun, { cascades: 3, maxFar: 340, mode: 'custom', lightMargin: 180, customSplitsCallback: (_n: number, _a: number, far: number, out: number[]) => out.push(16 / far, 72 / far, 1) } as never);
+      (this.sun.shadow as unknown as { shadowNode: unknown }).shadowNode = this.csm;
+    } else {
+      c.left = c.bottom = -48;
+      c.right = c.top = 48;
+    }
+    this.group.add(this.dome, this.sun, this.sun.target);
   }
 
-  /** Céu e chão desta região como luz ambiente para as superfícies que refletem. */
-  bakeEnvironment(r: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const mat = (this.dome.material as THREE.ShaderMaterial).clone();
-    mat.uniforms.uEnv.value = 1;
-    const s = new THREE.Scene(), g = new THREE.SphereGeometry(50, 32, 24), pm = new THREE.PMREMGenerator(r);
+  /** Cor do céu numa direção, lida da tabela da atmosfera. */
+  private sample(d: N): N {
+    const flat = T.normalize(d.xz.add(T.vec2(1e-5, 0))), s = T.normalize(this.uSun.xz);
+    const az = T.acos(flat.dot(s).clamp(-0.99999, 0.99999)).div(Math.PI), v = T.sqrt(T.asin(d.y.clamp(0, 1)).div(Math.PI / 2));
+    return T.texture(this.air.texture, T.vec2(az.mul(127 / 128).add(0.5 / 128), v.mul(127 / 128).add(0.5 / 128))).level(0).rgb;
+  }
+
+  private domeMaterial(env: boolean, ground: THREE.Color) {
+    const m = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+    const pal = this.pal, noise = noiseTexture(), sunC = new THREE.Color().copy(this.sunColor).multiplyScalar(this.power);
+    m.colorNode = T.Fn(() => {
+      const d = T.normalize(T.positionLocal), up = d.y.max(0), s = d.dot(this.uSun).max(0);
+      const c = this.sample(d).toVar();
+      // cirros finos, esticados pelo vento
+      const p = d.xz.div(up.add(0.16)).mul(T.vec2(0.5, 0.95)).add(this.uT.mul(T.vec2(0.0016, 0.0008)));
+      const warp = T.texture(noise, p.mul(0.11)).level(0).xy.sub(0.5);
+      const n = T.texture(noise, p.mul(T.vec2(0.13, 0.05)).add(warp.mul(0.3))).level(0).x.mul(0.55).add(T.texture(noise, p.mul(T.vec2(0.5, 0.16)).add(warp)).level(0).y.mul(0.3)).add(T.texture(noise, p.mul(T.vec2(1.9, 0.7)).add(warp)).level(0).z.mul(0.15));
+      const cover = T.smoothstep(0.66 - pal.clouds * 0.2, 0.92 - pal.clouds * 0.12, n).mul(T.smoothstep(0.03, 0.3, d.y)).mul(0.62);
+      const cl = T.vec3(sunC.r, sunC.g, sunC.b).mul(T.float(0.13).add(s.pow(6).mul(0.16))).add(c.mul(0.45));
+      c.assign(T.mix(c, cl, cover));
+      if (!env) {
+        // montanhas a dezenas de quilómetros, já quase da cor do ar
+        if (pal.peaks > 0) {
+          const a = T.normalize(d.xz);
+          for (let i = 0; i < 2; i++) {
+            const q = a.mul(0.22 + i * 0.17).add(0.3 + i * 0.37);
+            const r = T.abs(T.texture(noise, q).level(0).x.sub(0.5)).mul(2).oneMinus().mul(0.5).add(T.abs(T.texture(noise, q.mul(2.7)).level(0).y.sub(0.5)).mul(2).oneMinus().mul(0.3)).add(T.abs(T.texture(noise, q.mul(7.3)).level(0).z.sub(0.5)).mul(2).oneMinus().mul(0.13));
+            const top = r.sub(0.56).mul(pal.peaks * (0.13 - i * 0.045));
+            const rock = T.vec3(ground.r, ground.g, ground.b).mul(sunC.r * 0.09);
+            const far = this.sample(T.normalize(T.vec3(d.x, 0.012, d.z)));
+            c.assign(T.mix(c, T.mix(far, rock, i === 0 ? 0.13 : 0.26), T.smoothstep(top.add(0.0009), top.sub(0.0009), d.y).mul(T.step(0, top))));
+          }
+        }
+        const disc = T.smoothstep(0.999955, 0.999975, s);
+        c.addAssign(T.vec3(sunC.r, sunC.g, sunC.b).mul(disc.mul(60).add(s.pow(900).mul(0.9))).mul(this.uStorm.oneMinus().pow(3)));
+      }
+      c.assign(T.mix(c, this.uDusty.mul(d.y.mul(0.35).add(0.95)), this.uStorm.mul(T.smoothstep(0.35, 1.1, d.y).mul(0.4).oneMinus())));
+      if (env) {
+        // chão iluminado, visto de baixo nas superfícies que refletem
+        const g = T.vec3(ground.r, ground.g, ground.b).mul(T.vec3(sunC.r, sunC.g, sunC.b).mul(this.dir.y / Math.PI).add(T.vec3(this.ambient.r, this.ambient.g, this.ambient.b))).mul(0.85);
+        c.assign(T.mix(g, c, T.smoothstep(-0.03, 0.02, d.y)));
+      }
+      return c;
+    })();
+    return m;
+  }
+
+  /** Céu e chão desta região como luz ambiente de toda a cena. */
+  bakeEnvironment(r: WebGPURenderer, scene: THREE.Scene) {
+    const ground = new THREE.Color(this.pal.ground[3]).lerp(new THREE.Color(this.pal.ground[0]), 0.5), mat = this.domeMaterial(true, ground);
+    const s = new THREE.Scene(), g = new THREE.SphereGeometry(50, 48, 32), pm = new PMREMGenerator(r);
     s.add(new THREE.Mesh(g, mat));
-    this.env = pm.fromScene(s, 0.02, 0.1, 100);
+    this.env = pm.fromScene(s, 0, 0.1, 100) as unknown as THREE.RenderTarget;
     scene.environment = this.env.texture;
-    scene.environmentIntensity = 0.6;
+    scene.environmentIntensity = 1;
     pm.dispose();
     g.dispose();
     mat.dispose();
   }
 
+  /** Exposição de partida, calculada da luz da etapa. */
+  get exposure() {
+    return 0.26 / ((this.power * this.dir.y / Math.PI + this.ambient.r) * 0.3);
+  }
+
   dispose() {
     this.env?.dispose();
+    this.csm?.dispose();
+    this.air.dispose();
   }
 
   get sunPower() {
@@ -127,19 +151,26 @@ export class Sky {
   setStorm(k: number) {
     if (Math.abs(k - this.storm) < 0.002) return;
     this.storm = this.uStorm.value = k;
-    const q = Math.sqrt(k);
-    this.fog.color.copy(this.clear).lerp(this.dusty, k);
-    this.fog.near = this.pal.haze[0] * (1 - q) + 6 * q;
-    this.fog.far = this.pal.haze[1] * (1 - q) + 125 * q;
-    this.sun.intensity = this.pal.sunIntensity * (1 - 0.55 * k);
+    this.uHaze.value = 1 / this.pal.visibility + k * k / 42;
+    this.sun.intensity = this.power * (1 - 0.8 * k);
   }
 
   update(cam: THREE.Vector3, focus: THREE.Vector3) {
     this.dome.position.copy(cam);
-    // encaixa no texel para as sombras não tremerem
-    const g = 96 / 2048 * 8;
-    const x = Math.round(focus.x / g) * g, z = Math.round(focus.z / g) * g, y = Math.round(focus.y);
+    if (this.csm) {
+      // as cascatas seguem a câmara; aqui só conta a direção
+      this.sun.target.position.set(0, 0, 0);
+      this.sun.position.copy(this.dir).multiplyScalar(200);
+      return;
+    }
+    const g = 0.375, x = Math.round(focus.x / g) * g, z = Math.round(focus.z / g) * g, y = Math.round(focus.y);
     this.sun.target.position.set(x, y, z);
-    this.sun.position.set(x + this.dir.x * 200, y + this.dir.y * 200, z + this.dir.z * 200);
+    this.sun.position.set(x + this.dir.x * 300, y + this.dir.y * 300, z + this.dir.z * 300);
+  }
+
+  /** Recalcula as cascatas quando a câmara muda de focal. */
+  lens() {
+    const c = this.csm as unknown as { camera: unknown; updateFrustums(): void } | null;
+    if (c?.camera) c.updateFrustums();
   }
 }

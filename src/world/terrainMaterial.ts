@@ -1,111 +1,143 @@
 import * as THREE from 'three';
-import { makeRng } from '../core/rng';
-import { Noise2 } from '../core/noise';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import type { Assets } from '../gfx/assets';
+import { noiseTexture } from '../gfx/noise';
+import { T, type N } from '../gfx/tsl';
 
-/** Textura de ruído repetível gerada por código: R fino, G médio, B largo. */
-function detailTexture(): THREE.DataTexture {
-  const N = 512, data = new Uint8Array(N * N * 4);
-  const n = new Noise2(404);
-  const tile = (x: number, y: number, f: number, o: number) => {
-    // mistura de quatro cópias deslocadas para fechar as margens
-    const u = x / N, v = y / N, g = (a: number, b: number) => n.get(a * f + o, b * f + o);
-    return (
-      g(u, v) * (1 - u) * (1 - v) + g(u - 1, v) * u * (1 - v) + g(u, v - 1) * (1 - u) * v + g(u - 1, v - 1) * u * v
-    );
-  };
-  // seixos: cúpulas espalhadas, com margens que fecham
-  const stone = new Float32Array(N * N), rng = makeRng(911);
-  for (let k = 0; k < 1300; k++) {
-    const r = 1.6 + rng() ** 7 * 9, cx = rng() * N, cy = rng() * N, sq = 0.65 + rng() * 0.35, ang = rng() * 3.14, ca = Math.cos(ang), sa = Math.sin(ang);
-    for (let j = -Math.ceil(r); j <= r; j++)
-      for (let i = -Math.ceil(r); i <= r; i++) {
-        const u = (i * ca + j * sa) / r, v = (j * ca - i * sa) / (r * sq), q = 1 - u * u - v * v;
-        if (q <= 0) continue;
-        const at = (((cy + j) | 0) + N) % N * N + ((((cx + i) | 0) + N) % N);
-        stone[at] = Math.max(stone[at], Math.sqrt(q) * Math.min(1, 0.4 + r / 9));
-      }
-  }
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      const i = (y * N + x) * 4;
-      const a = tile(x, y, 62, 3.3) + tile(x, y, 31, 8.1) * 0.7;
-      const b = tile(x, y, 15, 1.7) + tile(x, y, 30, 5.2) * 0.5;
-      const c = tile(x, y, 5, 2.9) + tile(x, y, 11, 6.6) * 0.5;
-      data[i] = 128 + a * 105;
-      data[i + 1] = 128 + b * 105;
-      data[i + 2] = 128 + c * 105;
-      data[i + 3] = stone[y * N + x] * 255;
-    }
-  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = 4;
-  t.needsUpdate = true;
-  return t;
+/** Metros por repetição de cada camada: gravilha, pedra, areia dura, areia fina, pista. */
+const TILE = [3.1, 4.3, 2.6, 1.7, 3.6];
+/** Vento dominante: o mesmo que dá forma às dunas. */
+const WIND = [0.94, 0.34];
+
+/** Zona próxima do carro, com relevo fino. */
+export interface NearZone { center: N; half: number }
+/** O que muda entre os blocos do terreno e a malha próxima. */
+export interface GroundInputs {
+  color: N;
+  /** Areia solta, areia dura, pedra, pista. */
+  mix: N;
+  normal: N;
+  /** Face de escorregamento das dunas, sem ondulação. */
+  lee: N;
+  /** Marca das rodas: (altura em metros, terra remexida). */
+  rut?: { value: N; slope: N };
 }
 
-/** Dados por fotograma: sol, tempo (nuvens) e posição do carro (sombra de contacto). */
-export interface GroundUniforms { uSunV: { value: THREE.Vector3 }; uT: { value: number }; uCar: { value: THREE.Vector4 }; uCarSize: { value: THREE.Vector3 }; uCloud: { value: number }; [k: string]: { value: unknown } }
+/** Chão fotográfico: camadas misturadas por altura, projeção tripla na rocha, ondulação do vento e sem repetição à vista. */
+export function groundMaterial(a: Assets, g: GroundInputs, quality: number, uT: N, uCloud: N, zone?: NearZone): MeshStandardNodeMaterial {
+  const m = new MeshStandardNodeMaterial({ metalness: 0 });
+  const noise = noiseTexture(), cor = a.groundColor, rel = a.groundRelief;
+  const P: N = T.positionWorld, dist: N = T.cameraPosition.sub(P).length();
 
-/** Lambert com cor por vértice e pormenor em coordenadas do mundo (grão, pedras, ondulação da areia). */
-export function makeTerrainMaterial(shared: GroundUniforms): THREE.MeshLambertMaterial {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const tex = detailTexture();
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uDetail = { value: tex };
-    Object.assign(sh.uniforms, shared);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aMix;\nvarying vec3 vMix;\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix;\nvWPos = (modelMatrix * vec4(position, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uDetail; uniform vec3 uSunV, uCarSize; uniform vec4 uCar; uniform float uT, uCloud;\nfloat gPeb; vec2 gPebN;\nvarying vec3 vMix;\nvarying vec3 vWPos;')
-      .replace(
-        '#include <color_fragment>',
-        /* glsl */ `#include <color_fragment>
-        float camD = distance(vWPos, cameraPosition);
-        float nearF = 1.0 - smoothstep(18.0, 95.0, camD);
-        float midF = 1.0 - smoothstep(90.0, 420.0, camD);
-        vec4 dT = texture2D(uDetail, vWPos.xz * 0.19);
-        vec3 dA = dT.rgb - 0.5;
-        float pebF = 1.0 - smoothstep(14.0, 60.0, camD);
-        vec3 dB = texture2D(uDetail, vWPos.zx * 0.031 + 0.37).rgb - 0.5;
-        float sand = vMix.x, rock = vMix.y, mark = vMix.z;
-        float cover = (1.0 - sand) * (1.0 - mark * 0.55) * (0.45 + rock * 0.55);
-        gPeb = dT.a * pebF * cover;
-        gPebN = vec2(0.0);
-        if (gPeb > 0.0 || pebF * cover > 0.02) {
-          const float e = 1.0 / 512.0;
-          gPebN = vec2(dT.a - texture2D(uDetail, vWPos.xz * 0.19 + vec2(e, 0.0)).a, dT.a - texture2D(uDetail, vWPos.xz * 0.19 + vec2(0.0, e)).a) * pebF * cover;
-        }
-        float shade = 1.0 + dB.b * 0.42 * (1.0 - sand * 0.65) + dB.g * 0.25 * midF * (1.0 - sand * 0.7);
-        shade += dA.r * (0.5 - sand * 0.34) * nearF;
-        shade += smoothstep(0.15, 0.6, gPeb) * (0.07 + dA.b * 0.7);
-        shade -= smoothstep(0.1, 0.24, -dA.g) * nearF * (1.0 - sand) * 0.3;
-        // sombras de nuvens a correr sobre a planície
-        float cl = texture2D(uDetail, vWPos.xz * 0.00045 + uT * vec2(0.00055, 0.0003)).b * 0.7 + texture2D(uDetail, vWPos.zx * 0.0011 + uT * 0.0007).g * 0.3;
-        shade *= 1.0 - smoothstep(0.52, 0.62, cl) * 0.36 * uCloud;
-        // sombra de contacto debaixo do carro
-        vec2 cd = vWPos.xz - uCar.xy; cd = vec2(cd.x * uCar.z - cd.y * uCar.w, cd.x * uCar.w + cd.y * uCar.z) / uCarSize.xy;
-        shade *= 1.0 - 0.55 * uCarSize.z * (1.0 - smoothstep(0.35, 1.25, length(cd)));
-        // grãos de quartzo a brilhar contra a luz
-        vec3 vdir = normalize(cameraPosition - vWPos);
-        float gl = fract(sin(dot(floor(vWPos.xz * 90.0), vec2(12.9898, 78.233))) * 43758.5);
-        diffuseColor.rgb += sand * (1.0 - smoothstep(4.0, 26.0, camD)) * step(0.9965, gl) * pow(max(dot(reflect(-uSunV, vec3(0.0, 1.0, 0.0)), vdir), 0.0), 3.0) * 2.5;
-        diffuseColor.rgb *= shade;`,
-      )
-      .replace(
-        '#include <normal_fragment_maps>',
-        /* glsl */ `#include <normal_fragment_maps>
-        {
-          float rip = sin(dot(vWPos.xz, vec2(0.94, 0.34)) * 21.0 + dB.g * 30.0 + dB.b * 26.0);
-          float rf = vMix.x * (1.0 - smoothstep(6.0, 48.0, distance(vWPos, cameraPosition)));
-          vec3 wn = vec3(0.94, 0.0, 0.34) * rip * 0.17 * rf;
-          wn.xz += dA.rg * nearF * (0.4 + vMix.y * 0.45) * (1.0 - vMix.x) + gPebN * 1.0;
-          normal = normalize(normal + (viewMatrix * vec4(wn, 0.0)).xyz);
-        }`,
-      );
+  /** Duas amostras com deslocamentos diferentes, escolhidas por ruído largo: quebra o padrão. */
+  const sample = (tex: THREE.Texture, layer: number, uv: N, gx: N, gy: N, k: N) => {
+    const at = (o: N) => T.texture(tex, uv.add(o)).depth(T.int(layer)).grad(gx, gy);
+    if (quality === 0) return at(T.vec2(0));
+    const i = T.floor(k), f = T.fract(k);
+    return T.mix(at(T.sin(T.vec2(3, 7).mul(i))), at(T.sin(T.vec2(3, 7).mul(i.add(1)))), T.smoothstep(0.25, 0.75, f));
   };
-  return mat;
+
+  const shaded = T.Fn(() => {
+    const n0 = T.normalize(g.normal).toVar(), mix = g.mix.toVar(), soft = mix.x, hard = mix.y, rock = mix.z, mark = mix.w;
+    const wide = T.texture(noise, P.xz.mul(0.0031)).toVar(), mid = T.texture(noise, P.zx.mul(0.021)).toVar(), fine = T.texture(noise, P.xz.mul(0.13)).toVar();
+    // a areia invade a gravilha em línguas; a rocha aparece nas encostas
+    const steep = T.smoothstep(0.9, 0.74, n0.y).mul(soft.oneMinus());
+    const tongue = T.smoothstep(0.5, 0.72, mid.x.mul(0.6).add(wide.y.mul(0.4)).add(soft.mul(0.25))).mul(0.75);
+    const w = [
+      soft.add(hard).add(rock).oneMinus().max(0).mul(tongue.oneMinus()),
+      rock.add(steep),
+      hard.add(soft.add(hard).add(rock).oneMinus().max(0).mul(tongue)),
+      soft,
+      mark.mul(soft.mul(0.85).oneMinus()).mul(1.1),
+    ];
+    const k = mid.z.mul(0.55).add(wide.z.mul(0.9)).mul(7).toVar();
+    const col = T.vec3(0).toVar(), nrm = T.vec2(0).toVar(), rough = T.float(0).toVar(), occ = T.float(0).toVar(), sum = T.float(1e-4).toVar(), side = T.vec3(0).toVar();
+    const gx = T.dFdx(P).toVar(), gy = T.dFdy(P).toVar();
+    w.forEach((wi, l) => {
+      const q = wi.toVar();
+      T.If(q.greaterThan(0.015), () => {
+        const s = 1 / TILE[l];
+        if (l === 1 && quality > 0) {
+          const b = T.pow(T.abs(n0), T.vec3(5)).toVar();
+          b.divAssign(b.x.add(b.y).add(b.z));
+          const c = T.vec4(0).toVar(), r = T.vec2(0).toVar();
+          for (const [ax, sw] of [['xz', 'y'], ['xy', 'z'], ['zy', 'x']] as const) {
+            T.If(b[sw].greaterThan(0.06), () => {
+              const uv = P[ax].mul(s), c1 = sample(cor, l, uv, gx[ax].mul(s), gy[ax].mul(s), k), r1 = sample(rel, l, uv, gx[ax].mul(s), gy[ax].mul(s), k);
+              const t = r1.xy.mul(2).sub(1).mul(b[sw]);
+              c.addAssign(c1.mul(b[sw]));
+              r.addAssign(r1.zw.mul(b[sw]));
+              side.addAssign((ax === 'xz' ? T.vec3(t.x, 0, t.y.negate()) : ax === 'xy' ? T.vec3(t.x, t.y, 0) : T.vec3(0, t.y, t.x)).mul(q).mul(1.3));
+            });
+          }
+          const hq = q.mul(c.w.add(0.25)).pow(1.6).toVar();
+          col.addAssign(c.rgb.mul(hq));
+          rough.addAssign(r.x.mul(hq));
+          occ.addAssign(r.y.mul(hq));
+          sum.addAssign(hq);
+        } else {
+          const uv = P.xz.mul(s), c = sample(cor, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar(), r = sample(rel, l, uv, gx.xz.mul(s), gy.xz.mul(s), k).toVar();
+          const hq = q.mul(c.w.add(0.25)).pow(1.6).toVar();
+          col.addAssign(c.rgb.mul(hq));
+          nrm.addAssign(r.xy.mul(2).sub(1).mul(hq));
+          rough.addAssign(r.z.mul(hq));
+          occ.addAssign(r.w.mul(hq));
+          sum.addAssign(hq);
+        }
+      });
+    });
+    col.divAssign(sum);
+    nrm.divAssign(sum);
+    rough.divAssign(sum);
+    occ.divAssign(sum);
+
+    const rut = g.rut ? g.rut.value.toVar() : T.vec2(0);
+    const broken = T.smoothstep(0.02, 0.5, rut.y).toVar();
+    // ondulação do vento: crista viva a favor, três tamanhos, some quando deixa de caber num píxel
+    const loose = soft.add(hard.mul(0.35)).mul(g.lee.oneMinus()).mul(steep.oneMinus()).mul(broken.oneMinus()).toVar();
+    const dir = T.vec2(WIND[0], WIND[1]), along = P.xz.dot(dir), rip = T.vec2(0).toVar(), ripH = T.float(0).toVar();
+    for (const [len, amp, warp, seed] of [[0.115, 0.2, 1.5, 0], [0.19, 0.16, 1.9, 0.37], [1.7, 0.05, 0.22, 0.71]] as const) {
+      const ph = along.div(len).add(mid.y.mul(warp * 9)).add(fine.y.mul(warp)).add(seed).toVar();
+      const keep = T.smoothstep(0.42, 0.12, T.fwidth(along).div(len)).mul(len < 1 ? T.smoothstep(seed ? 0.35 : 0.62, seed ? 0.62 : 0.35, fine.z.mul(0.5).add(wide.w.mul(0.5))) : 1);
+      const f = T.fract(ph), sl = T.mix(T.float(-0.55), T.float(1.25), T.smoothstep(0.6, 0.74, f).mul(T.smoothstep(1, 0.93, f)));
+      rip.addAssign(dir.mul(sl).mul(keep).mul(amp));
+      ripH.addAssign(T.smoothstep(0, 0.64, f).mul(T.smoothstep(1, 0.66, f)).sub(0.5).mul(keep).mul(amp));
+    }
+    const lumpy = T.smoothstep(160, 20, dist).mul(0.1);
+    const n = T.vec3(n0.x, n0.y, n0.z).toVar();
+    n.xz.addAssign(T.vec2(nrm.x, nrm.y.negate()).mul(T.mix(T.float(1.05), T.float(0.35), broken)));
+    n.addAssign(side);
+    n.xz.addAssign(rip.mul(loose));
+    n.xz.addAssign(T.vec2(fine.x.sub(0.5), fine.w.sub(0.5)).mul(lumpy).mul(soft.mul(0.6).oneMinus()));
+    n.xz.addAssign(T.vec2(mid.w.sub(0.5), mid.y.sub(0.5)).mul(0.22).mul(soft.mul(0.5).oneMinus()));
+    if (g.rut) n.xz.subAssign(g.rut.slope);
+
+    // cor da região, com o grão da fotografia e variação em três escalas
+    const tone = g.color.toVar();
+    const shade = T.float(1).add(wide.x.sub(0.5).mul(0.42)).add(mid.z.sub(0.5).mul(0.3).mul(soft.mul(0.55).oneMinus())).add(fine.y.sub(0.5).mul(0.16)).toVar();
+    shade.addAssign(ripH.mul(loose).mul(0.55));
+    const detail = T.mix(T.vec3(1), col.mul(4), T.mix(T.float(0.95), T.float(0.5), soft.max(hard.mul(0.7))));
+    const c = tone.mul(detail).mul(shade).toVar();
+    // terra remexida: mais escura e fresca no sulco, mais clara no rebordo
+    c.mulAssign(T.float(1).sub(broken.mul(0.2)).add(rut.x.max(0).mul(2.2)));
+    const cl = T.texture(noise, P.xz.mul(0.00021).add(uT.mul(T.vec2(0.0003, 0.00016)))).x;
+    c.mulAssign(T.float(1).sub(T.smoothstep(0.55, 0.68, cl).mul(uCloud).mul(0.4)));
+    // brilhos de quartzo na areia fina
+    const cell = T.floor(P.xz.mul(140)), sp = T.step(0.9975, T.hash(cell.x.add(cell.y.mul(7919))));
+    return T.mat3(T.normalize(n), c, T.vec3(T.mix(rough, 0.94, T.float(0.5)).sub(sp.mul(soft).mul(T.smoothstep(9, 2, dist)).mul(0.5)), T.mix(1, occ, 0.8).mul(rut.x.min(0).mul(2).add(1)), 0));
+  });
+  const all: N = shaded().toVar('chao');
+  m.normalNode = T.transformNormalToView ? T.normalize(T.cameraViewMatrix.mul(T.vec4(all.element(0), 0)).xyz) : all.element(0);
+  m.colorNode = all.element(1);
+  m.roughnessNode = all.element(2).x.clamp(0.25, 1);
+  m.aoNode = all.element(2).y;
+  (m as unknown as { specularIntensityNode: N }).specularIntensityNode = T.float(0.6);
+  if (zone) {
+    // a malha próxima substitui os blocos nesta zona; nas sombras, o bloco desce para não a manchar
+    const q = T.abs(P.xz.sub(zone.center)), out = T.max(q.x, q.y);
+    m.maskNode = out.greaterThan(zone.half);
+    m.maskShadowNode = T.bool(true);
+    m.castShadowPositionNode = T.positionLocal.sub(T.vec3(0, T.smoothstep(zone.half + 6, zone.half - 2, out).mul(0.14), 0));
+  }
+  return m;
 }

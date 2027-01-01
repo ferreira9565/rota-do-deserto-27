@@ -1,25 +1,28 @@
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { T, type N } from '../gfx/tsl';
 import { SEA, type StageTerrain } from './stageTerrain';
 
-/** Mar e passagens de água de uma etapa. */
+/** Mar e passagens de água de uma etapa: ondas em normais, reflexo do céu da própria cena. */
 export class Water {
   readonly group = new THREE.Group();
-  private uniforms = { uT: { value: 0 } };
+  private uT: N = T.uniform(0);
 
-  constructor(t: StageTerrain, sky: string) {
-    const deep = new THREE.Color('#1d6d86').lerp(new THREE.Color(sky), 0.18);
+  constructor(t: StageTerrain) {
     const sea = t.sea;
     if (sea) {
-      const m = this.material(deep, 1);
-      const g = new THREE.PlaneGeometry(3000, sea.length, 1, 1).rotateX(-Math.PI / 2);
-      const o = new THREE.Mesh(g, m);
-      o.position.set(sea.x, SEA, sea.z);
+      const g = new THREE.PlaneGeometry(14000, sea.length + 9000, 1, 1).rotateX(-Math.PI / 2);
+      const o = new THREE.Mesh(g, this.material(new THREE.Color('#0d3a4a'), 1));
+      // alarga só para o largo, sem mexer na linha de costa
+      const out = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), sea.yaw), mid = t.track.pointAt(t.track.length / 2);
+      const k = Math.sign((sea.x - mid.x) * out.x + (sea.z - mid.z) * out.z) * 5500;
+      o.position.set(sea.x + out.x * k, SEA, sea.z + out.z * k);
       o.rotation.y = sea.yaw;
       this.group.add(o);
     }
     const wet = t.hazards.filter((h) => h.kind === 'agua');
     if (!wet.length) return;
-    const m = this.material(new THREE.Color('#4d7f7c'), 0.8);
+    const m = this.material(new THREE.Color('#3b4a3d'), 0.86);
     for (const h of wet) {
       const p = t.track.pointAt(h.s);
       // nível pela cota mais baixa do leito, para a água não subir às margens
@@ -33,31 +36,21 @@ export class Water {
   }
 
   private material(color: THREE.Color, opacity: number) {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.16, metalness: 0, transparent: opacity < 1, opacity });
-    const soft = opacity < 1;
-    m.onBeforeCompile = (s) => {
-      s.uniforms.uT = this.uniforms.uT;
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = length(uv - 0.5) * 2.0; vW = (modelMatrix * vec4(position, 1.0)).xyz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; varying float vR; uniform float uT;').replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-        float d = distance(vW, cameraPosition), k = 1.0 - smoothstep(60.0, 500.0, d);
-        float w = sin(vW.x * 0.9 + uT * 1.3) * sin(vW.z * 0.7 - uT) + sin(vW.x * 0.23 - vW.z * 0.31 + uT * 0.8);
-        diffuseColor.rgb *= 1.0 + w * 0.09 * k;
-        diffuseColor.rgb += smoothstep(1.25, 1.8, w) * ${soft ? '0.05' : '0.22'} * k;
-        ${soft ? 'diffuseColor.a *= 1.0 - smoothstep(0.62, 1.0, vR);' : ''}`,
-      ).replace(
-        '#include <normal_fragment_begin>',
-        `#include <normal_fragment_begin>
-        { vec2 q = vW.xz; float nk = (1.0 - smoothstep(20.0, 700.0, distance(vW, cameraPosition))) * ${soft ? '0.05' : '0.11'};
-          vec3 wn = normalize(vec3(cos(q.x * 1.7 + uT * 1.6) * 0.6 + cos(q.x * 0.5 - q.y * 0.8 + uT) + cos(q.y * 3.9 + q.x * 2.7 + uT * 2.2) * 0.5, 1.0 / max(nk, 0.002), cos(q.y * 1.3 - uT * 1.2) * 0.7 + cos(q.y * 0.45 + q.x * 0.6 + uT * 0.7) + cos(q.x * 4.3 - q.y * 2.9 + uT * 1.9) * 0.5));
-          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }`,
-      );
-    };
+    const soft = opacity < 1, m = new MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0, transparent: soft });
+    const P: N = T.positionWorld, d = T.cameraPosition.sub(P).length(), x = P.x, z = P.z, t = this.uT;
+    const crest = T.sin(x.mul(0.9).add(t.mul(1.3))).mul(T.sin(z.mul(0.7).sub(t))).add(T.sin(x.mul(0.23).sub(z.mul(0.31)).add(t.mul(0.8))));
+    const near = T.smoothstep(500, 60, d);
+    m.colorNode = T.vec3(color.r, color.g, color.b).add(T.smoothstep(1.25, 1.8, crest).mul(soft ? 0.03 : 0.25).mul(near));
+    const k = T.smoothstep(900, 20, d).mul(soft ? 0.05 : 0.11).add(0.01);
+    const sx = T.cos(x.mul(1.7).add(t.mul(1.6))).mul(0.6).add(T.cos(x.mul(0.5).sub(z.mul(0.8)).add(t))).add(T.cos(z.mul(3.9).add(x.mul(2.7)).add(t.mul(2.2))).mul(0.5));
+    const sz = T.cos(z.mul(1.3).sub(t.mul(1.2))).mul(0.7).add(T.cos(z.mul(0.45).add(x.mul(0.6)).add(t.mul(0.7)))).add(T.cos(x.mul(4.3).sub(z.mul(2.9)).add(t.mul(1.9))).mul(0.5));
+    m.normalNode = T.normalize(T.cameraViewMatrix.mul(T.vec4(sx.mul(k), 1, sz.mul(k), 0)).xyz);
+    m.roughnessNode = T.mix(T.float(0.1), T.float(0.32), T.smoothstep(40, 1500, d));
+    if (soft) m.opacityNode = T.smoothstep(1, 0.62, T.length(T.uv().sub(0.5)).mul(2)).mul(opacity);
     return m;
   }
 
   update(dt: number) {
-    this.uniforms.uT.value += dt;
+    this.uT.value += dt;
   }
 }

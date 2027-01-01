@@ -22,7 +22,8 @@ import { Telemetry } from '../ui/telemetry';
 import { Autopilot } from '../vehicle/autopilot';
 import type { Repair } from '../vehicle/damage';
 import { PhysicsWorld } from '../vehicle/physicsWorld';
-import { PLAYER_LIVERY, VehicleModel } from '../vehicle/vehicleModel';
+import { PLAYER_LIVERY, type VehicleView } from '../vehicle/vehicleModel';
+import { makeModel } from '../vehicle/models';
 import { CarSim, createSim, type Sim } from '../physics';
 import type { Aids } from '../physics/aids';
 import { FixedClock, STEP } from '../physics/clock';
@@ -31,6 +32,8 @@ import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
 import { Scatter } from '../world/scatter';
 import { Sky } from '../world/sky';
+import type { Assets } from '../gfx/assets';
+import type { WebGPURenderer } from 'three/webgpu';
 import { StageTerrain } from '../world/stageTerrain';
 import { stationBoards, trainingMarkers } from '../world/stakes';
 import { TestTrack } from '../world/testTrack';
@@ -57,7 +60,9 @@ export interface SessionOpts {
   auto?: boolean;
   startAt?: number;
   /** Resolução do mapa de sombras. */
-  shadowSize?: number;
+  assets: Assets;
+  /** Qualidade gráfica com que os materiais são construídos. */
+  quality: number;
   best?: number | null;
   onLap?(time: number): void;
   onFinish?(run: StageRun, sim: Sim): void;
@@ -80,11 +85,11 @@ export class Session {
   private readonly stage: StageTerrain | null;
   private readonly lap: LapTimer | null = null;
   private readonly phys: PhysicsWorld;
-  private readonly model: VehicleModel;
+  private readonly model: VehicleView;
   private readonly ghosts: Ghost[] = [];
   private readonly pace: PaceProfile | null = null;
   private readonly water: Water | null = null;
-  private show: VehicleModel | null = null;
+  private show: VehicleView | null = null;
   /** Intensidade da tempestade de areia, 0 a 1. */
   private storm = 0;
   private stormWarned = false;
@@ -93,7 +98,7 @@ export class Session {
   private halted = 0;
   private readonly sky: Sky;
   private readonly scatter: Scatter;
-  private readonly dust = new Dust();
+  private readonly dust: Dust;
   private readonly trails: Trails;
   private readonly dig: DigGame;
   private readonly auto: Autopilot | null;
@@ -116,6 +121,7 @@ export class Session {
   private dustCol: THREE.Color;
   private rockDust = new THREE.Color('#b8a48c');
   private tint = new THREE.Color();
+  private heavyTint = new THREE.Color();
   private spray = new THREE.Color('#e4eeee');
 
   static async create(o: SessionOpts, hud: Hud, sound: EngineSound, input: Input) {
@@ -140,30 +146,28 @@ export class Session {
     this.lastS = Math.max(0, s0);
     this.sim.place(this.start.x, this.start.z, this.start.dx, this.start.dz);
 
-    this.sky = new Sky(this.scene, palette, o.shadowSize);
-    this.ground = new TerrainView(terrain, palette);
-    this.scatter = new Scatter(terrain, palette);
-    this.model = new VehicleModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true);
+    this.sky = new Sky(this.scene, palette, o.quality);
+    this.ground = new TerrainView(terrain, palette, o.assets, o.quality);
+    this.scatter = new Scatter(terrain, palette, o.assets, o.quality);
+    this.dust = new Dust(o.assets.dust, o.quality > 0);
+    this.model = makeModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true, o.assets);
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
     this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
     this.model.dirtColor.value.set(palette.dust).multiplyScalar(0.82);
-    const g = this.ground.uniforms;
-    g.uSunV.value.copy(this.sky.dir);
-    g.uCloud.value = palette.clouds;
-    g.uCarSize.value.set(spec.halfTrack + (spec.bike ? 0.1 : 0.35), (spec.rearZ - spec.frontZ) / 2 + 0.75, 1);
+    this.ground.uCloud.value = palette.clouds;
     this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
     this.scene.add(this.stage ? stageLandmarks(this.stage) : terrain instanceof TestTrack ? stationBoards(terrain) : trainingMarkers(terrain));
 
     if (this.stage) {
-      this.water = new Water(this.stage, palette.skyTop);
+      this.water = new Water(this.stage);
       this.scene.add(this.water.group);
       if (o.field) {
         const pace = (this.pace = new PaceProfile(this.stage));
         const old = earlierTracks(this.stage, o.field.opened, spec);
         if (old) this.scene.add(old);
         o.field.ghosts.forEach((g, i) => {
-          const h = new Ghost(g, spec, pace, phys, i % 2 ? 1.2 : -1.1);
+          const h = new Ghost(g, spec, pace, phys, i % 2 ? 1.2 : -1.1, o.assets);
           this.ghosts.push(h);
           this.scene.add(h.model.root);
         });
@@ -209,7 +213,7 @@ export class Session {
     }
     this.model.root.visible = !spec;
     if (!spec) return;
-    this.show = new VehicleModel(spec, 0, PLAYER_LIVERY, false);
+    this.show = makeModel(spec, 0, PLAYER_LIVERY, false, this.o.assets);
     const p = this.start, t = this.o.terrain, h = (d: number) => t.height(p.x + p.dx * d, p.z + p.dz * d), a = h(1.5), b = h(-1.5);
     this.show.root.position.set(p.x, (a + b) / 2 + spec.wheelRadius, p.z);
     this.show.root.rotation.set(Math.atan2(a - b, 3), Math.atan2(-p.dx, -p.dz), 0, 'YXZ');
@@ -300,21 +304,24 @@ export class Session {
   }
 
   /** Reflexos da região; só depois de haver placa gráfica. */
-  attach(renderer: THREE.WebGLRenderer) {
+  attach(renderer: WebGPURenderer) {
     this.sky.bakeEnvironment(renderer, this.scene);
   }
 
-  render(post: Post) {
-    post.render(this.scene, this.rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sunPower);
+  get exposure() {
+    return this.sky.exposure;
   }
 
-  /** Carro sujo, sombra de contacto, vento e nuvens. */
+  render(post: Post, dt: number) {
+    post.render(this.scene, this.rig.cam, dt, this.running && this.rig.mode === 2);
+  }
+
+  /** Chão próximo, vento, nuvens e sujidade do carro. */
   private decorate(dt: number) {
-    const { sim, model } = this, p = model.root.position, f = new THREE.Vector3(0, 0, -1).applyQuaternion(model.root.quaternion), l = Math.hypot(f.x, f.z) || 1, u = this.ground.uniforms;
-    u.uCar.value.set(p.x, p.z, -f.z / l, -f.x / l);
-    u.uCarSize.value.z = 1 - smoothstep(0.5, 2.2, p.y - this.o.terrain.height(p.x, p.z));
-    u.uT.value += dt;
-    this.sky.uT.value = this.scatter.uT.value = u.uT.value;
+    const { sim, model } = this, at = (this.show ?? model).root.position;
+    this.ground.uT.value += dt;
+    this.sky.uT.value = this.scatter.uT.value = this.ground.uT.value;
+    this.ground.near.follow(at.x, at.z);
     if (sim.airTime > 0 || !this.running) return;
     const wet = sim.surface[S.agua];
     let dust = 0;
@@ -422,15 +429,20 @@ export class Session {
       // pedrinhas projetadas em piso duro
       const loose = w.w[S.gravilha] + w.w[S.pedra] * 0.7;
       for (let n = Math.min(3, (go * 0.35 + work * 5) * loose * dt); r() < n; n--)
-        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 1.2 + r() * (1.5 + go * 0.08), v.z * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 0.025 + r() * 0.045, 0.5 + r() * 0.4, PEBBLE, this.rockDust);
-      for (let n = Math.min(6, (go * 2.1 + work * 8) * w.dust * dt); r() < n; n--) {
-        this.tint.copy(this.rockDust).lerp(this.dustCol, Math.min(1, w.dust + w.soft * 0.3));
-        const k = 0.05 + r() * 0.16;
-        this.dust.emit(
-          w.contact.x + (r() - 0.5) * 0.4, w.contact.y + 0.15, w.contact.z + (r() - 0.5) * 0.4,
-          v.x * k + (r() - 0.5) * 1.6, 0.7 + r() * 1.3 + work * 0.16, v.z * k + (r() - 0.5) * 1.6,
-          1.5 + go * 0.085 + r() * 1.8, 1.7 + r() * 2.2, 0.3, this.tint,
-        );
+        this.dust.emit(w.contact.x, w.contact.y + 0.08, w.contact.z, v.x * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 1.2 + r() * (1.5 + go * 0.08), v.z * (0.2 + r() * 0.4) + (r() - 0.5) * 3, 0.012 + r() * r() * 0.038, 0.5 + r() * 0.4, PEBBLE, this.rockDust);
+      this.tint.copy(this.rockDust).lerp(this.dustCol, Math.min(1, w.dust + w.soft * 0.3));
+      const c = w.contact, d = Math.max(go, 1), ux = v.x / d, uz = v.z / d;
+      // areia projetada: cortina densa que sai da roda e cai em poucos metros
+      const curtain = Math.min(1, w.soft * 1.2 + loose * 0.35 + 0.1);
+      for (let n = Math.min(5, (go * 1.5 + work * 9) * curtain * dt); r() < n; n--) {
+        const out = (r() - 0.5) * (2.2 + go * 0.1), k = r() * 0.3;
+        this.heavyTint.copy(this.tint).multiplyScalar(0.72 + r() * 0.2);
+        this.dust.emit(c.x + (r() - 0.5) * 0.3, c.y + 0.06, c.z + (r() - 0.5) * 0.3, v.x * k - uz * out, 1.1 + r() * (1.4 + go * 0.09 + work * 0.35), v.z * k + ux * out, 0.45 + r() * (0.5 + go * 0.022), 0.4 + r() * 0.55, 0.34 + 0.34 * curtain, this.heavyTint, 0.8);
+      }
+      // pó fino: alarga, apanha o sol e fica a pairar com o vento
+      for (let n = Math.min(4, (go * 0.95 + work * 3.5) * w.dust * dt); r() < n; n--) {
+        const k = 0.04 + r() * 0.2;
+        this.dust.emit(c.x + (r() - 0.5) * 0.5, c.y + 0.25, c.z + (r() - 0.5) * 0.5, v.x * k + (r() - 0.5) * 1.8, 0.5 + r() * 1.5 + work * 0.14, v.z * k + (r() - 0.5) * 1.8, 1.2 + go * 0.075 + r() * 2.1, 1.8 + r() * 3.2, 0.13 + 0.1 * r(), this.tint);
       }
     }
   }
@@ -544,6 +556,7 @@ export class Session {
     this.updateRivals(dt);
     this.updateWeather(dt);
     this.trails.update(sim);
+    this.ground.near.press(sim);
   }
 
   /** Um fotograma. `state` = 'menu' orbita o carro parado. */
@@ -568,9 +581,12 @@ export class Session {
     this.water?.update(dt);
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z);
+    for (const g of this.ghosts) g.model.lod?.(g.model.root.position.distanceTo(rig.cam.position));
     this.sky.update(rig.cam.position, model.root.position);
     rig.cam.updateMatrixWorld();
-    this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor);
+    this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sun.intensity, this.sky.ambient);
+    this.sky.lens();
+    this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? 11 : 3;
     if (state !== 'menu') {
       const info = this.run
         ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'
@@ -599,7 +615,7 @@ export class Session {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
       for (const k of m.material ? (Array.isArray(m.material) ? m.material : [m.material]) : []) {
-        (k as THREE.MeshLambertMaterial).map?.dispose();
+        (k as THREE.MeshStandardMaterial).map?.dispose();
         k.dispose();
       }
       if (o instanceof THREE.InstancedMesh) o.dispose();
@@ -607,6 +623,7 @@ export class Session {
     });
     this.roadTex?.dispose();
     this.dust.dispose();
+    this.ground.dispose();
     this.sky.dispose();
     this.phys.dispose();
   }
