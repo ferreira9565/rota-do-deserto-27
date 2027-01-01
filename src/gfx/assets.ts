@@ -12,7 +12,10 @@ export interface Assets {
   dust: [THREE.Texture, THREE.Texture];
   props: GLTF;
   flora: GLTF;
-  car: GLTF | null;
+  /** Modelos de veículos já lidos, por classe. */
+  cars: Map<string, GLTF>;
+  /** Lê o modelo de uma classe na primeira vez que é preciso. */
+  useCar(id: string): Promise<void>;
   /** Troca as camadas do chão pelas da região; só descarrega as que ainda faltam. */
   useGround(layers: number[]): Promise<void>;
 }
@@ -49,7 +52,7 @@ function stack(list: THREE.CompressedTexture[], color: boolean): THREE.Texture {
 
 export async function loadAssets(renderer: WebGPURenderer, progress: (k: number) => void): Promise<Assets> {
   let done = 0;
-  const total = 15, step = <V>(p: Promise<V>) => p.then((v) => (progress(++done / total), v));
+  const total = 14, step = <V>(p: Promise<V>) => p.then((v) => (progress(++done / total), v));
   const man = new THREE.LoadingManager();
   if (packed) man.setURLModifier((u) => (u.startsWith('blob:') || u.startsWith('data:') ? u : assetUrl(u.includes('basis_') ? u.slice(u.lastIndexOf('/') + 1) : u.replace(/^\.\//, ''))));
   const ktx = new KTX2Loader(man).setWorkerLimit(4).detectSupport(renderer as never);
@@ -71,15 +74,17 @@ export async function loadAssets(renderer: WebGPURenderer, progress: (k: number)
     return [stack(l.map((q) => q[0]), true), stack(l.map((q) => q[1]), false)] as const;
   };
   let current = [0, 1, 2, 3, 4];
-  const [[cor, rel], po, props, flora, car] = await Promise.all([
+  const [[cor, rel], po, props, flora] = await Promise.all([
     ground(current),
     Promise.all([tex('po_a'), tex('po_b')]),
     step(gltf.loadAsync('./models/cenario.glb')),
     step(gltf.loadAsync('./models/vegetacao.glb')),
-    step(gltf.loadAsync('./models/ultimate/vehicle.glb').catch(() => null)),
   ]);
   const out: Assets = {
-    groundColor: cor, groundRelief: rel, dust: po as Assets['dust'], props, flora, car,
+    groundColor: cor, groundRelief: rel, dust: po as Assets['dust'], props, flora, cars: new Map(),
+    async useCar(id) {
+      if (!out.cars.has(id)) out.cars.set(id, await gltf.loadAsync(`./models/${id}/vehicle.glb`));
+    },
     async useGround(set) {
       if (set.join() === current.join()) return;
       const [c, r] = await ground(set);

@@ -1,10 +1,10 @@
-# Física do Ultimate (fase 2)
+# Física de condução
 
-O Ultimate usa um modelo próprio em `src/physics/`. O Rapier só trata dos corpos e das colisões. Os outros cinco veículos continuam no modelo antigo (`src/vehicle/vehicleSim.ts`) até à fase 5.
+Os seis veículos usam o mesmo modelo, em `src/physics/`. O Rapier só trata dos corpos e das colisões. A mota tem um controlo próprio por cima (`bike.ts`): equilíbrio, peso do piloto e quedas. Os dados de cada classe estão em `src/data/vehicles.ts`.
 
-## Resultados
+## Ultimate (fase 2)
 
-Medidos por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão média.
+Medido por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão média.
 
 | Teste | Alvo | Antes | Agora |
 | --- | --- | --- | --- |
@@ -28,11 +28,43 @@ Medidos por `tests/physics.test.ts`, com 2400 kg em ordem de marcha e pressão m
 | `ground.ts`, `ruts.ts` | Aderência por piso, afundamento, resistência e sulcos |
 | `steering.ts` | Ângulo máximo por velocidade, Ackermann, alinhamento com o volante solto |
 | `aids.ts` | ABS, tração e estabilidade: só mexem em travões e gás |
+| `bike.ts` | Mota: contra-brecagem, inclinação, peso do piloto, pés no chão e quedas |
 | `car.ts` | Junta tudo. As peças rápidas correm a 480 Hz dentro de cada passo |
 
 **Nenhuma ajuda empurra o chassis.** As únicas forças são as dos pneus, da suspensão, da gravidade, do ar e a reação à aceleração das rodas. Um teste põe o carro no ar e confirma que a rotação não muda sozinha.
 
-## Dados usados
+## Os outros cinco (fase 5)
+
+Medidos por `tests/fleet.test.ts`, em gravilha, com ajudas e pressão média. Entre parênteses, o modelo antigo.
+
+| | Mota | Stock | Challenger | SSV | Camião |
+| --- | --- | --- | --- | --- | --- |
+| Massa em marcha (kg) | 265 | 2680 | 1187 | 1249 | 9757 |
+| 0–100 km/h (s) | 9,6 (9,2) | 9,2 (8,9) | 6,4 (7,0) | 7,8 (7,5) | 9,9 (9,7) |
+| 100–0 km/h (m) | 65 (63) | 74 (62) | 68 (58) | 71 (58) | 81 (61) |
+| Círculo de 50 m (km/h) | 46 (69) | 60 (67) | 59 (70) | 60 (69) | 57 (67) |
+| Velocidade em gravilha (km/h) | 153 (151) | 157 (149) | 134 (139) | 124 (129) | 134 (139) |
+| Deriva em 60 s numa rampa de 15°, travado (m) | 0 (222) | 0 (276) | 0 (259) | 0 (248) | 0 (265) |
+
+- **Stock:** pesado, com eixo rígido atrás, menos curso e mais afundamento. Precisa de baixar a pressão mais cedo.
+- **Challenger e SSV:** leves e com muito curso. O SSV tem variador: não há mudanças, e o mostrador indica D ou R.
+- **Camião:** eixos rígidos com molas de lâminas. Trava em mais metros, curva mais devagar e enterra-se.
+- **Mota:** ninguém a segura por fora. O piloto vira o guiador para criar a força lateral, desloca o corpo e põe os pés no chão devagar. Cai se a inclinação passar do que o pneu dá ou com uma pancada forte, e no ar só roda contra o próprio corpo. Uma queda custa 7 s e danos.
+
+### Origem dos dados
+
+- **Challenger:** 920 kg e 2,10 m de largura máxima, 130 l, rodas até 840 mm. Regulamento técnico da FIA de 2024, anexo J, artigo 286 (fia.com).
+- **SSV:** mínimo de 900 kg com turbo e 1,90 m de largura. Artigo 286A. Os cerca de 1000 kg do pedido são estimativa.
+- **Camião:** mínimo de 8760 kg acima de 10 l, 2,55 m de largura, 300 mm de curso, três tripulantes. Artigo 287. Os cerca de 1000 cv são estimativa.
+- **Stock:** o artigo 284 remete o peso para a ficha de homologação. Os cerca de 2400 kg, as medidas e o curso são estimativa.
+- **Mota:** 449 cm³, 137 kg sem gasolina, 35 l, 304 e 280 mm de curso e 1520 mm entre eixos, da ficha pública de uma réplica de rali (ktm.com). Potência, piloto equipado e navegação são estimativas.
+- Inércias, rigidez dos pneus, relações de caixa e aderência são estimativas, escolhidas para cumprir os alvos.
+
+### Comando
+
+A vibração depende do piso: fina em gravilha, grossa em pedra, surda em areia, mais as pancadas da suspensão (`src/core/feel.ts`). Não foi sentida num comando físico.
+
+## Dados do Ultimate
 
 - **Massa:** 2010 kg do regulamento de 2026 + 160 de tripulação + 90 de duas rodas suplentes + 140 de combustível = 2400 kg. Só os 2010 têm fonte; as restantes parcelas são estimativas que somam o valor do pedido.
 - **Curso:** 350 mm, com fonte. **Molas:** 1,5 Hz. **Amortecimento:** 0,32 a comprimir e 0,46 a estender, média de 0,39.
@@ -47,6 +79,6 @@ Treino > Pista de testes. **F2** abre o painel: carga, deriva, patinagem e curso
 ## Simplificações conhecidas
 
 - Os sulcos mudam a altura e a firmeza, mas não prendem a roda de lado. Desde a fase 3 o desenho mostra-os com relevo junto ao carro.
-- As rodas sobem e descem a direito. Não há variação de sopé nem de convergência.
+- As rodas sobem e descem a direito. Não há variação de sopé nem de convergência, e o eixo rígido do Stock e do Camião só se vê: cada roda continua a mexer-se sozinha na física.
 - Os adversários que se veem seguem a pista e não usam esta física nem deixam sulcos.
 - O afundamento usa uma fórmula simples por carga, pressão e velocidade, não um modelo de solo completo.

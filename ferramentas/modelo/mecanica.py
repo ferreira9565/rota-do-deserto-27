@@ -1,4 +1,7 @@
 # ---------------------------------------------------------------- roda (centro na origem, eixo x, lado direito)
+# desenhada para um pneu de 0,47 × 0,32 m e levada à medida de cada veículo no fim
+G = globals(); RIM, BLOCKS, SPARES, LINKS = G.get('RIM', 'y8'), G.get('BLOCKS', 34), G.get('SPARES', [((0, -1.44 + k*.10, y), .92, k) for k, y in enumerate((.755, 1.075))]), G.get('LINKS', True)
+SIZE = M.Diagonal((W/.32, R/.47, R/.47, 1)); W_, W = W, .32
 def tyre(group, blocks=34, fine=True):
     w = W / 2; seg = blocks * 2
     prof = [(.222,-w*.80),(.235,-w*.93),(.275,-w*1.0),(.335,-w*1.03),(.395,-w*1.0),(.430,-w*.90),(.447,-w*.72),(.452,-w*.4),(.454,0),(.452,w*.4),(.447,w*.72),(.430,w*.90),(.395,w*1.0),(.335,w*1.03),(.275,w*1.0),(.235,w*.93),(.222,w*.80)]
@@ -31,6 +34,15 @@ def rim(group, fine=True):
     lathe(group, 'anel', [(.205,.138),(.214,.149),(.234,.149),(.238,.141)], seg=n, smooth=35)
     for k in range(24 if fine else 0):
         a = 2*pi*k/24; c = V((.149, .224*cos(a), .224*sin(a))); cyl(group, STEEL, c, c + V((.0055,0,0)), .0062, 6, .001)
+    if RIM != 'y8':
+        # disco de chapa com furos: n furos de raio h no raio c, bojo b
+        import chapa as H
+        m, h, c, b = RIM; bow = H.curve((0,.085+b),(.07,.088+b),(.10,.070+b*.6),(.15,.060),(.20,.072)); circ = lambda x, y, r, n: [(x + r*cos(2*pi*k/n), y + r*sin(2*pi*k/n)) for k in range(n)]
+        holes = [circ(c*cos(a), c*sin(a), h, 14) for a in [2*pi*k/m for k in range(m)]] if fine else []
+        panel(group, H.sheet(lambda x, y: (bow(math.hypot(x, y)), x, y), circ(0, 0, .199, 48 if fine else 20), holes, .03 if fine else .08, (1,0,0)), 'jante', thick=.009, gap=0, bevel=.0012 if fine else 0)
+        lathe(group, 'jante', [(.052,.085+b),(.050,.118+b),(.044,.124+b),(0,.124+b)], seg=n//2, smooth=35)
+        for k in range(8 if m > 8 else 6): a = 2*pi*k/(8 if m > 8 else 6); q = V((.082+b,.074*cos(a),.074*sin(a))); cyl(group, STEEL, q, q + V((.022,0,0)), .0105, 6, .002)
+        return
     # oito raios em Y
     for k in range(8):
         a = 2*pi*k/8
@@ -40,14 +52,17 @@ def rim(group, fine=True):
     lathe(group, 'jante', [(0,.06),(.070,.06),(.078,.072),(.076,.090),(.050,.100),(.046,.094),(0,.094)], seg=n//2, smooth=35)
     for k in range(6): a = 2*pi*k/6; c = V((.092,.060*cos(a),.060*sin(a))); cyl(group, STEEL, c, c + V((.018,0,0)), .010, 6, .002)
     lathe(group, 'anel', [(0,.122),(.022,.120),(.026,.112),(.026,.092)], seg=18)
-tyre('roda'); rim('roda')
+tyre('roda', BLOCKS); rim('roda')
 lathe('roda', 'disco', [(.085,-.040),(.165,-.040),(.165,-.066),(.085,-.066)], seg=40, smooth=30)
 tyre('roda_longe', 20, False); rim('roda_longe', False)
-# suplentes deitados, com cinta
-for k, y in enumerate((.755, 1.075)):
-    g = f'suplente{k}'; tyre(g, 20, k == 1); rim(g, False)
-    for o in GROUPS[g]: o.data.transform(M.Translation((0, -1.44 + k*.10, y)) @ M.Rotation(-pi/2, 4, 'Y') @ M.Rotation(.3*k, 4, 'X') @ M.Diagonal((.92,.94,.94,1)))
-tube('traseira', 'laranja', [(-.50,-1.40,.62),(-.47,-1.40,1.26),(.47,-1.40,1.26),(.50,-1.40,.62)], .012, 6, .05)
+W = W_
+for g in ('roda', 'roda_longe'):
+    for o in GROUPS[g]: o.data.transform(SIZE)
+# suplentes deitados, com cinta: posição, escala e se mostra os tacos
+for k, (at, size, full, *pe) in enumerate(SPARES):
+    g = f'suplente{k}'; W = .32; tyre(g, 20, full); rim(g, False); W = W_
+    for o in GROUPS[g]: o.data.transform(M.Translation(at) @ M.Rotation(-pi/2, 4, 'Z' if pe else 'Y') @ M.Rotation(.3*k, 4, 'X') @ M.Diagonal((size,size*1.02,size*1.02,1)) @ SIZE)
+if 'SPARES' not in G: tube('traseira', 'laranja', [(-.50,-1.40,.62),(-.47,-1.40,1.26),(.47,-1.40,1.26),(.50,-1.40,.62)], .012, 6, .05)
 # ---------------------------------------------------------------- mecânica de um canto, construída ao longo do eixo +x
 # travão e manga: centro da roda na origem, lado direito
 box('travao', ALU, (-.085, 0, 0), (.06, .10, .30), .018); box('travao', 'laranja', (-.052, .135, .03), (.085, .075, .16), .016); cyl('travao', STEEL, (-.13,0,0), (-.02,0,0), .045, 18)

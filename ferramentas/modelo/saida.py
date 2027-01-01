@@ -1,6 +1,8 @@
 # ---------------------------------------------------------------- decalques: malha colada à superfície, a 1,5 mm
 from mathutils.bvhtree import BVHTree
 CELL = {'numero': (0,0), 'kharif': (1,0), 'alisio': (2,0), 'duna': (3,0), 'rota27': (0,1), 'mare': (1,1), 'xistral': (2,1), 'rali': (3,1)}
+# noutros veículos os mesmos lugares levam outro desenho: a marca do construtor, as letras e a capa da suplente
+CELL.update(marca=(1,0), capa=(2,0), letras=(1,1))
 def decal(targets, name, c, size, d, upv=(0,0,1), n=14):
     """Projeta um retângulo na direção `d` sobre os grupos dados."""
     vs, fs = [], []
@@ -23,17 +25,13 @@ def decal(targets, name, c, size, d, upv=(0,0,1), n=14):
     bm.normal_update()
     if bm.faces and sum(f.normal.dot(d) for f in bm.faces) > 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
     return add(targets[0], bm, 'decalque', 180)
-for q, s in ((-1,'e'),(1,'d')):
-    D = (-q,0,0); g = 'porta_' + s
-    decal([g], 'numero', (q*1,.20,.49), (.44,.30), D); decal([g], 'kharif', (q*1,-.18,.235), (.34,.10), D)
-    decal(['corpo'], 'duna', (q*1,-.72,.55), (.30,.15), D); decal(['gl_f'+s], 'alisio', (q*1.2,1.5,.835), (.34,.085), (-q,0,-.55)); decal(['gl_t'+s], 'rota27', (q*1.2,-1.5,.84), (.34,.085), (-q,0,-.55))
-decal(['capot'], 'numero', (.0,1.62,1), (.36,.22), (0,0,-1), (0,-1,0) if False else (0,-1,0)); decal(['tejadilho'], 'kharif', (0,-.42,2), (.28,.14), (0,0,-1), (0,1,0))
-decal(['frente'], 'mare', (0,2.5,.70), (.36,.08), (0,-1,-.45)); decal(['traseira'], 'numero' if False else 'rali', (0,-2.5,.72), (.56,.14), (0,1,0))
-decal(['vidro_f'], 'rali', (0,.7,1.437), (.90,.06), (0,-1,-.9))
+if 'decalques' in globals(): decalques()
 
 OUT = sys.argv[1]; obs = finish()
+if os.environ.get('RAPIDO'):   # só para ver a forma: sem oclusão nem níveis
+    bpy.ops.wm.save_as_mainfile(filepath=sys.argv[2]); print('TOTAL', sum(tris(o) for o in obs.values())); sys.exit()
 # oclusão por vértice, calculada uma vez com os nós no lugar
-EXT = [o for n, o in obs.items() if n not in ('roda','roda_longe','travao','braco_inf','braco_sup','amort_corpo','amort_haste','mola','semieixo','tirante','volante','braco_cima','antebraco','mao')]
+EXT = [o for n, o in obs.items() if n not in ('roda','roda_longe','travao','braco_inf','braco_sup','amort_corpo','amort_haste','mola','semieixo','tirante','volante','braco_cima','antebraco','mao','eixo_f','eixo_t','feixe','garfo','garfo_baixo','balanca','guiador','tronco','perna_cima','perna_baixo','piloto_longe')]
 tree_v, tree_f = [], []
 for o in EXT:
     if o.name.startswith('vidro'): continue
@@ -55,14 +53,14 @@ for o in obs.values():
     me.color_attributes.active_color = at
 total = {n: tris(o) for n, o in obs.items()}
 for n in sorted(total, key=total.get, reverse=True): print(f'{n:16} {total[n]}')
-inst = sum(v for n, v in total.items() if n not in ('roda','roda_longe','travao','braco_inf','braco_sup','amort_corpo','amort_haste','mola','semieixo','tirante','braco_cima','antebraco','mao')) + 4*(total['roda']+total['travao']+total['braco_inf']+total['braco_sup']+total['semieixo']+total['tirante']) + 8*(total['amort_corpo']+total['amort_haste']+total['mola']) + 2*(total['braco_cima']+total['antebraco']+total['mao'])
+inst = sum(v for n, v in total.items() if n not in ('roda','roda_longe','travao','braco_inf','braco_sup','amort_corpo','amort_haste','mola','semieixo','tirante','braco_cima','antebraco','mao')) + 4*(total['roda']+total.get('travao',0)+total.get('braco_inf',0)+total.get('braco_sup',0)+total.get('semieixo',0)+total.get('tirante',0)) + 8*(total.get('amort_corpo',0)+total.get('amort_haste',0)+total.get('mola',0)) + 2*(total.get('braco_cima',0)+total.get('antebraco',0)+total.get('mao',0))
 print('TOTAL montado', inst)
 # níveis 1 e 2: exterior simplificado numa só malha por nó
-SKIP = {'interior','bancos','volante','piloto','navegador','piloto_cabeca','braco_cima','antebraco','mao','roda_longe','mola','amort_haste','amort_corpo','tirante','semieixo','travao','braco_inf','braco_sup','ecra_dados','ecra_roadbook','ecra_nav','roda'}
+SKIP = globals().get('SO_PERTO', set()) | {'interior','bancos','volante','piloto','navegador','piloto_cabeca','braco_cima','antebraco','mao','roda_longe','mola','amort_haste','amort_corpo','tirante','semieixo','travao','braco_inf','braco_sup','ecra_dados','ecra_roadbook','ecra_nav','roda','tronco','perna_cima','perna_baixo'}
 for lvl, n in ((1, 24000), (2, 5200)):
-    src = [o for k, o in obs.items() if k not in SKIP and not k.startswith('suplente')] + ([obs['suplente0'], obs['suplente1'], obs['piloto_cabeca']] if lvl == 1 else [obs['suplente1']])
+    src = [o for k, o in obs.items() if k not in SKIP and not k.startswith('suplente')] + [o for k, o in obs.items() if k.startswith('suplente') or (lvl == 1 and k == 'piloto_cabeca')]
     bpy.ops.object.select_all(action='DESELECT'); cp = []
-    for o in src: c = o.copy(); c.data = o.data.copy(); SC.objects.link(c); c.select_set(True); cp.append(c)
+    for o in src: c = o.copy(); c.data = o.data.copy(); bpy.context.scene.collection.objects.link(c); c.select_set(True); cp.append(c)
     bpy.context.view_layer.objects.active = cp[0]; bpy.ops.object.join(); j = bpy.context.view_layer.objects.active
     j.data.materials.clear if False else None
     me = modify(j.data, ('DECIMATE', dict(ratio=min(1, n / tris(j))))); j.data = me; j.name = f'longe{lvl}'; print(j.name, tris(j))

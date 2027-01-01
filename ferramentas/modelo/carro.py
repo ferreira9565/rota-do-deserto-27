@@ -247,6 +247,13 @@ for q in (-1,1):
         for du in (-.26,.26): tube('corpo', PLAST, [(q*.50,u+du,.52),(q*.46,u+du*.8,.12),(q*.34,u+du*.6,-.02)], .019, 8, .05)
         tube('corpo', PLAST, [(q*.50,u-.26,.52),(q*.52,u,.66),(q*.50,u+.26,.52)], .019, 8, .05)
 
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mecanica.py')).read())
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cabina.py')).read())
-exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'saida.py')).read())
+def decalques():
+    for q, s in ((-1,'e'),(1,'d')):
+        D = (-q,0,0); g = 'porta_' + s
+        decal([g], 'numero', (q*1,.20,.49), (.44,.30), D); decal([g], 'kharif', (q*1,-.18,.235), (.34,.10), D)
+        decal(['corpo'], 'duna', (q*1,-.72,.55), (.30,.15), D); decal(['gl_f'+s], 'alisio', (q*1.2,1.5,.835), (.34,.085), (-q,0,-.55)); decal(['gl_t'+s], 'rota27', (q*1.2,-1.5,.84), (.34,.085), (-q,0,-.55))
+    decal(['capot'], 'numero', (.0,1.62,1), (.36,.22), (0,0,-1), (0,-1,0) if False else (0,-1,0)); decal(['tejadilho'], 'kharif', (0,-.42,2), (.28,.14), (0,0,-1), (0,1,0))
+    decal(['frente'], 'mare', (0,2.5,.70), (.36,.08), (0,-1,-.45)); decal(['traseira'], 'numero' if False else 'rali', (0,-2.5,.72), (.56,.14), (0,1,0))
+    decal(['vidro_f'], 'rali', (0,.7,1.437), (.90,.06), (0,-1,-.9))
+
+for n in ('mecanica.py', 'cabina.py', 'saida.py'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), n)).read())

@@ -6,7 +6,7 @@ import type { Dust } from '../fx/dust';
 import { trailMaterial } from '../fx/trails';
 import type { PhysicsWorld } from '../vehicle/physicsWorld';
 import { makeModel } from '../vehicle/models';
-import type { Livery, VehicleView } from '../vehicle/vehicleModel';
+import type { Livery, VehicleView } from '../vehicle/livery';
 import type { Assets } from '../gfx/assets';
 import type { StageTerrain } from '../world/stageTerrain';
 
@@ -66,7 +66,7 @@ export class Ghost {
   behind: boolean | null = null;
 
   constructor(readonly info: GhostInfo, private spec: VehicleSpec, private pace: PaceProfile, phys: PhysicsWorld, private lane: number, assets: Assets) {
-    this.model = makeModel(spec, 0, info.livery, false, assets);
+    this.model = makeModel(spec, 0, info.livery, assets);
     this.body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -500, 0));
     const b = spec.body;
     this.collider = phys.world.createCollider(RAPIER.ColliderDesc.cuboid(b.half, (b.top - b.floor) / 2, (b.rear - b.front) / 2).setFriction(0.3), this.body);
@@ -109,9 +109,10 @@ export class Ghost {
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
     this.yaw += dy * Math.min(1, dt * 5);
     root.position.set(x, (f + b) / 2 + this.spec.wheelRadius, z);
-    root.rotation.set(Math.atan2(f - b, 3), this.yaw, -Math.atan2(l - r, 2), 'YXZ');
+    const lean = this.spec.bike ? clamp(-dy * 2, -0.6, 0.6) : Math.atan2(l - r, 2);
+    root.rotation.set(Math.atan2(f - b, 3), this.yaw, -lean, 'YXZ');
     this.spin += (v / this.spec.wheelRadius) * dt;
-    this.model.updateGhost(this.spin, clamp(-dy * 1.5, -0.4, 0.4), clamp(-dy * 2, -0.6, 0.6));
+    this.model.updateGhost(this.spin, clamp(-dy * 1.5, -0.4, 0.4), lean);
     // só tem corpo sólido quando o jogador vem de trás
     const solid = ahead < 0 && near < 60;
     this.collider.setEnabled(solid);

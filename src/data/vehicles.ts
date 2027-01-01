@@ -27,7 +27,7 @@ export interface VehicleSpec {
   sandSink: number;
   gripMul: number;
   /** Câmara de perseguição e olhos do piloto. */
-  camera: { dist: number; height: number; hood: [number, number, number]; eye: [number, number, number] };
+  camera: { dist: number; height: number; hood: [number, number, number]; eye: [number, number, number]; /** Olhar para baixo na vista interior (rad). */ down?: number };
   /** Explosões por volta da cambota e grão do motor. */
   sound: { pulses: number; growl: number; bright: number };
   /** Dados do modelo físico (src/physics). Fontes e estimativas em docs/fisica.md. */
@@ -82,7 +82,7 @@ export const VEHICLES: VehicleSpec[] = [
       steer: { lock: 0.72, rate: 7 },
       dragArea: 0.68, fuelPerMetre: 0.0026,
     },
-    camera: { dist: 4.2, height: 1.9, hood: [0, 0.92, -0.5], eye: [0, 1.4, 0.02] },
+    camera: { dist: 4.2, height: 1.9, hood: [0, 0.84, -0.86], eye: [0, 1.4, 0.02], down: 0.24 },
     sound: { pulses: 0.5, growl: 3.4, bright: 1.35 }, pace: 1.29 },
   ULTIMATE,
   {

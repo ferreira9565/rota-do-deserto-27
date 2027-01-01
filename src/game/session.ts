@@ -22,7 +22,7 @@ import { Telemetry } from '../ui/telemetry';
 import { Autopilot } from '../vehicle/autopilot';
 import type { Repair } from '../vehicle/damage';
 import { PhysicsWorld } from '../vehicle/physicsWorld';
-import { PLAYER_LIVERY, type VehicleView } from '../vehicle/vehicleModel';
+import { playerLivery, type VehicleView } from '../vehicle/livery';
 import { makeModel } from '../vehicle/models';
 import { CarSim, createSim, type BikeSim, type Sim } from '../physics';
 import { gearLabel } from '../physics/sim';
@@ -158,7 +158,7 @@ export class Session {
     this.scatter.uSun.value.copy(this.sky.dir);
     this.scatter.uBack.value = this.sky.sun.intensity * 0.09;
     this.dust = new Dust(o.assets.dust, o.quality > 0);
-    this.model = makeModel(spec, this.sim.hardpointY, PLAYER_LIVERY, true, o.assets);
+    this.model = makeModel(spec, this.sim.hardpointY, playerLivery(spec.id), o.assets);
     this.trails = new Trails(spec.bike ? 2 : 4, spec.wheelWidth);
     this.rig = new CameraRig(terrain, spec.camera);
     this.dustCol = new THREE.Color(palette.dust);
@@ -221,7 +221,7 @@ export class Session {
     }
     this.model.root.visible = !spec;
     if (!spec) return;
-    this.show = makeModel(spec, 0, PLAYER_LIVERY, false, this.o.assets);
+    this.show = makeModel(spec, 0, playerLivery(spec.id), this.o.assets);
     const p = this.start, t = this.o.terrain, h = (d: number) => t.height(p.x + p.dx * d, p.z + p.dz * d), a = h(1.5), b = h(-1.5);
     this.show.root.position.set(p.x, (a + b) / 2 + spec.wheelRadius, p.z);
     this.show.root.rotation.set(Math.atan2(a - b, 3), Math.atan2(-p.dx, -p.dz), 0, 'YXZ');
@@ -586,14 +586,14 @@ export class Session {
     } else if (state === 'drive') {
       let rough = 0;
       if (sim.airTime === 0) sim.surface.forEach((w, i) => (rough += w * SURFACES[i].rough));
-      rig.update(model.root, sim.body.linvel(), sim.speed, rough, dt, model.lean);
+      rig.update(model.root, sim.body.linvel(), sim.speed, rough, dt, sim.lean);
     }
     this.decorate(state === 'pause' ? 0 : dt);
     this.water?.update(dt);
     if (this.stage?.sea) this.sky.setMist(this.stage.coast(rig.cam.position.x, rig.cam.position.z));
     this.ground.update(rig.cam.position, 2);
     this.scatter.update(rig.cam.position.x, rig.cam.position.z);
-    for (const g of this.ghosts) g.model.lod?.(g.model.root.position.distanceTo(rig.cam.position));
+    for (const g of this.ghosts) g.model.lod(g.model.root.position.distanceTo(rig.cam.position));
     this.sky.update(rig.cam.position, model.root.position);
     rig.cam.updateMatrixWorld();
     this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sun.intensity, this.sky.ambient);

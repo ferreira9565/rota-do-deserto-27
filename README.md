@@ -61,7 +61,8 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 - **O acelerador solta a traseira** e faz derrapar; levantar o pé abranda e fecha a curva.
 - **Trava antes de virar**: a travar, o carro vira menos. O travão de mão roda-o em curvas apertadas.
 - Os pneus demoram um instante a responder: nas mudanças de direção, antecipa o volante.
-- Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais estáveis e lentos a reagir.
+- Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais lentos a reagir, travam em mais metros e enterram-se mais na areia.
+- **A mota inclina-se antes de virar**, por isso pede a curva cedo. Cai com inclinação a mais ou com uma pancada forte, e cada queda custa 7 s.
 
 ## Estrutura
 
@@ -69,8 +70,8 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 src/
   data/      etapas, veículos, pisos, dificuldades e adversários
   world/     terreno por seed, dunas, vegetação, céu, água e aldeias
-  physics/   modelo do Ultimate: pneus, suspensão, transmissão, areia e ajudas
-  vehicle/   física dos outros veículos (Rapier com raios), danos, modelos e piloto automático
+  physics/   pneus, suspensão, transmissão, areia, ajudas e mota
+  vehicle/   modelos, pintura, danos e piloto automático
   nav/       notas, navegador, desenho do roadbook e copiloto
   rally/     cronómetro, penalizações, classificações, bivouac e adversários em pista
   save/      gravação em localStorage
@@ -86,4 +87,4 @@ Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do d
 
 `?auto` no endereço liga o piloto automático e `?s=2000` faz partir do metro 2000.
 
-O chão, as rochas e os matos secos usam fotografia CC0 guardada em `public/`; a origem está em `ASSETS.md`. O Ultimate é um modelo próprio, descrito em `docs/modelos.md`, e as árvores e arbustos do Algarve, das aldeias e do deserto também são originais. Os sons e os restantes veículos são gerados por código.
+O chão, as rochas e os matos secos usam fotografia CC0 guardada em `public/`; a origem está em `ASSETS.md`. Os seis veículos são modelos próprios, descritos em `docs/modelos.md`, e as árvores e arbustos do Algarve, das aldeias e do deserto também são originais. Os sons são gerados por código.

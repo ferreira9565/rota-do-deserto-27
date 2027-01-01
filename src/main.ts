@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from './gfx/assets';
 import { Post, type Quality } from './gfx/post';
-import { loadBrands } from './vehicle/carModel';
+import { loadBrands } from './vehicle/skin';
 import './ui/style.css';
 import { EngineSound } from './audio/engineSound';
 import { Input } from './core/input';
@@ -102,6 +102,8 @@ async function boot() {
     };
     // as texturas da região só se descarregam quando a etapa as pede; se falharem, ficam as anteriores
     await assets.useGround(o.palette.layers).catch((e) => console.warn('Chão da região por carregar', e));
+    // sem modelo joga-se com um bloco, e tenta-se outra vez na etapa seguinte
+    await assets.useCar(o.spec.id).catch((e) => console.warn('Modelo por carregar', e));
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
     post.reset(session.exposure);
@@ -183,7 +185,8 @@ async function boot() {
   const setup = (k: Kind) => {
     kind = k;
     const draw = () => {
-      session?.preview(vehicleById(opt.cat));
+      const asked = opt.cat;
+      void assets.useCar(asked).catch(() => undefined).then(() => opt.cat === asked && state === 'menu' && session?.preview(vehicleById(asked)));
       paper(setupScreen(k, opt.cat, opt.level, stage.id, rally, save.best(`${stage.id}.${opt.cat}`), place), { 'b-ir': () => void go(), 'b-voltar': title });
       each('data-v', (v, b) => {
         opt.cat = v as VehicleId;

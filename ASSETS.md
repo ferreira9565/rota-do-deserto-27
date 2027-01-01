@@ -33,12 +33,12 @@ As texturas foram reduzidas, niveladas na cor e comprimidas em KTX2. Os modelos 
 
 | Recurso | Como |
 | --- | --- |
-| `models/ultimate/vehicle.glb` | Desenho original, modelado por Python no Blender (`ferramentas/modelo/`) |
+| `models/<classe>/vehicle.glb` (seis) | Desenhos originais, modelados por Python no Blender (`ferramentas/modelo/`) |
 | `models/vegetacao.glb` | Sobreiro, acácia, tamareira, esteva e moita, com folhas desenhadas de raiz, por Python no Blender (`ferramentas/vegetacao.py`). Só a casca é fotografia |
 | `texturas/po_a`, `po_b` | Nuvens de pó calculadas com luz de seis lados (`ferramentas/recursos.py`) |
 | `marcas/*.svg` | Marcas inventadas: Kharif, Nortada, Tamarix, Xistral, Penedal, Alísio Lubrificantes, Duna+ Energia, Rota 27 Pneus e Maré Alta Café |
 | Céu, sol e luz ambiente | Calculados no arranque por um modelo de atmosfera (`src/gfx/atmosphere.ts`). Não há HDRI |
-| Terreno, aldeias, mar, sons e restantes veículos | Gerados por código |
+| Terreno, aldeias, mar e sons | Gerados por código |
 
 Dois nomes do pedido inicial foram trocados: «Bravio» era quase igual a Bravia, antigo construtor português de camiões todo-o-terreno, e «Serrano» já é um carro de uma série de jogos conhecida. Uma pesquisa rápida na Web não encontrou marcas do setor com os outros nomes. Não substitui uma pesquisa de registo de marcas.
 

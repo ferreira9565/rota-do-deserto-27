@@ -75,7 +75,10 @@ export class Hud {
     bar('d-susp', d.parts.suspensao);
     bar('d-motor', d.parts.motor);
     bar('d-dir', d.parts.direcao);
-    d.tyres.forEach((t, i) => bar(`d-p${i}`, 1 - t));
+    d.tyres.forEach((t, i) => {
+      bar(`d-p${i}`, 1 - t);
+      $(`d-p${i}`).hidden = d.bike && i % 2 > 0;
+    });
     this.set('d-sup', `${d.spares} supl.`);
     $('d-temp').hidden = d.temp < 106;
   }
