@@ -26,6 +26,18 @@ Só entram recursos de domínio público ([CC0 1.0](https://creativecommons.org/
 | [Namaqualand Stones 01](https://polyhaven.com/a/namaqualand_stones_01) | Greg Zaal, Jenelle van Heerden | pedras soltas |
 | [Shrub 02](https://polyhaven.com/a/shrub_02) | Rico Cilliers | arbustos |
 | [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01) | Rico Cilliers | ramos secos |
+| [Island Tree 01](https://polyhaven.com/a/island_tree_01) | Rob Tuytel, Rico Cilliers | `models/vegetacao.glb`: sobreiros |
+| [Island Tree 02](https://polyhaven.com/a/island_tree_02) | Rob Tuytel, Rico Cilliers | sobreiros |
+| [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers | acácias, com a copa achatada e a folha mais cinzenta |
+| [Searsia Burchellii](https://polyhaven.com/a/searsia_burchellii) | James Ray Cock, Jenelle van Heerden | matos escuros do Algarve |
+| [Searsia Lucida](https://polyhaven.com/a/searsia_lucida) | James Ray Cock, Jenelle van Heerden | moitas e espinheiros |
+| [Namaqualand Cliff 01](https://polyhaven.com/a/namaqualand_cliff_01) | Jenelle van Heerden, Rico Cilliers | `models/cenario.glb`: falésias e paredes de rocha |
+| [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02) | Dario Barresi, Rico Cilliers | falésias e paredes de rocha |
+| [Rock Face 01](https://polyhaven.com/a/rock_face_01) | Dario Barresi | falésias e paredes de rocha |
+| [Rough Plaster Broken](https://polyhaven.com/a/rough_plaster_broken) | Rob Tuytel | `texturas/corp0`, `relp0`: paredes de taipa |
+| [Plaster Stone Wall 01](https://polyhaven.com/a/plaster_stone_wall_01) | Charlotte Baglioni | `corp1`, `relp1`: taipa com pedra à vista |
+| [White Rough Plaster](https://polyhaven.com/a/white_rough_plaster) | Rob Tuytel | `corp2`, `relp2`: paredes caiadas do Algarve |
+| [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar | `corp3`, `relp3`: telhados |
 
 As texturas foram reduzidas, niveladas na cor e comprimidas em KTX2. Os modelos foram simplificados em vários níveis e comprimidos com Meshopt.
 
@@ -38,13 +50,13 @@ As texturas foram reduzidas, niveladas na cor e comprimidas em KTX2. Os modelos 
 | Recurso | Como |
 | --- | --- |
 | `models/<classe>/vehicle.glb` (seis) | Desenhos originais, modelados por Python no Blender (`ferramentas/modelo/`) |
-| `models/vegetacao.glb` | Sobreiro, acácia, tamareira, esteva e moita, com folhas desenhadas de raiz, por Python no Blender (`ferramentas/vegetacao.py`). Só a casca é fotografia |
+| Tamareira, em `models/vegetacao.glb` | Modelada e desenhada de raiz, por Python no Blender (`ferramentas/vegetacao.py`). As outras plantas são digitalizações da lista de cima, reduzidas por `ferramentas/arvores.py` |
 | `texturas/po_a`, `po_b` | Nuvens de pó calculadas com luz de seis lados (`ferramentas/recursos.py`) |
 | `miniaturas/*.webp` | Os seis veículos, fotografados na oficina do jogo por `ferramentas/miniaturas.cjs` |
 | `etapas/*.webp` | Imagens do próprio jogo, uma por especial, tiradas por `ferramentas/revisor.cjs` |
 | `marcas/*.svg` | Marcas inventadas: Kharif, Nortada, Tamarix, Xistral, Penedal, Alísio Lubrificantes, Duna+ Energia, Rota 27 Pneus e Maré Alta Café |
 | Céu, sol e luz ambiente | Calculados no arranque por um modelo de atmosfera (`src/gfx/atmosphere.ts`). Não há HDRI |
-| Terreno, aldeias, mar e sons | Gerados por código |
+| Terreno, forma das casas, mar e sons | Gerados por código |
 
 Dois nomes do pedido inicial foram trocados: «Bravio» era quase igual a Bravia, antigo construtor português de camiões todo-o-terreno, e «Serrano» já é um carro de uma série de jogos conhecida. Uma pesquisa rápida na Web não encontrou marcas do setor com os outros nomes. Não substitui uma pesquisa de registo de marcas.
 

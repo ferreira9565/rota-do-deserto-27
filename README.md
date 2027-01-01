@@ -6,6 +6,12 @@ Jogo 3D de rally-raid no browser: prólogo e doze etapas, do Algarve a Marraquex
 
 ## Jogar
 
+No browser, sem instalar nada: **https://ferreira9565.github.io/rota-do-deserto-27/**
+
+O jogo corre na placa gráfica de quem joga. Se travar, baixa a **Qualidade gráfica** nas Opções; F3 mostra as imagens por segundo.
+
+### No teu computador
+
 Precisa de Node 20.19 ou mais recente e de um browser com WebGPU ou WebGL 2. O jogo escolhe sozinho; `?webgl` no endereço força o segundo.
 
 ```bash
@@ -19,7 +25,8 @@ Depois abre o endereço que aparece no terminal. Outros comandos:
 | `npm run build` | Verifica os tipos e gera a versão final em `dist/` |
 | `npm run preview` | Serve a versão final |
 | `npm test` | Corre os testes, incluindo todas as especiais com piloto automático |
-| `python3 ferramentas/ficheiro-unico.py rota.html` | Depois do `build`, junta o jogo num só HTML (cerca de 75 MB) que abre sem instalar nada |
+| `python3 ferramentas/ficheiro-unico.py rota.html` | Depois do `build`, junta o jogo num só HTML (cerca de 100 MB) que abre sem instalar nada |
+| `bash ferramentas/pagina.sh` | Depois do `build`, põe o jogo na página pública (ramo `gh-pages`) |
 
 ## Modos
 
@@ -67,7 +74,7 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 - **Trava antes de virar**: a travar, o carro vira menos. O travão de mão roda-o em curvas apertadas.
 - Os pneus demoram um instante a responder: nas mudanças de direção, antecipa o volante.
 - Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais lentos a reagir, travam em mais metros e enterram-se mais na areia.
-- **As pancadas veem-se**: a chapa amolga do lado que bateu, e capô, portas e guarda-lamas podem cair. Vapor no capô quer dizer motor em sofrimento.
+- **As pancadas veem-se**: a chapa amolga do lado que bateu, e capô, portas e guarda-lamas podem cair. Vapor no capô quer dizer motor em sofrimento. Nas Opções, **Danos** desliga tudo isto, mesmo a meio de uma etapa.
 - **A mota inclina-se antes de virar**, por isso pede a curva cedo. Cai com inclinação a mais ou com uma pancada forte, e cada queda custa 7 s.
 
 ## Estrutura

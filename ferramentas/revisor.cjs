@@ -50,7 +50,7 @@ async function rever(b, etapa) {
       for (let k = 0; k < 600; k++) S.ground.update(S.rig.cam.position, 4);
       S.fresh = true;
       document.getElementById('grande').style.display = 'none';
-      for (let k = 0; k < 12; k++) { S.hud.slow = 1; S.frame(1 / 60, 'drive', R.domElement.height); R._nodes.nodeFrame.update(); S.render(P, 1 / 60); await new Promise((r) => setTimeout(r, k < 4 ? 200 : 20)); if (k < 4) { P.meter.now = P.meter.want; P.meter.wait = 0; } }
+      for (let k = 0; k < 8; k++) { S.hud.slow = 1; S.frame(1 / 60, 'drive', R.domElement.height); R._nodes.nodeFrame.update(); S.render(P, 1 / 60); await new Promise((r) => setTimeout(r, k < 4 ? 200 : 20)); if (k < 4) { P.meter.now = P.meter.want; P.meter.wait = 0; } }
       // paisagem à volta: pesos do chão e árvores a menos de 200 m
       const c = S.model.root.position, chao = {}, w = new Float32Array(8), nomes = ['gravilha', 'pedra', 'areia dura', 'areia mole', 'duna', 'água'];
       for (let k = 0; k < 200; k++) { const a = k * 2.4, d = 8 + k * 0.9; T.weights(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, w); nomes.forEach((n, j) => (chao[n] = +((chao[n] ?? 0) + w[j] / 200).toFixed(3))); }
