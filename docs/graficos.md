@@ -1,6 +1,6 @@
 # Gráficos: troço de referência (fase 3)
 
-Etapa 5, dos 1,8 aos 3,8 km: gravilha e depois dunas, com o Ultimate. Antes e depois nos mesmos pontos em `docs/capturas/fase-3/comparacao.jpg`. O resto do jogo já usa o mesmo desenho, mas as outras regiões e veículos só são tratados nas fases 4 e 5.
+Etapa 5, dos 1,8 aos 3,8 km: gravilha e depois dunas, com o Ultimate. Antes e depois nos mesmos pontos em `docs/capturas/fase-3/comparacao.jpg`. As outras regiões estão na secção da fase 4, mais abaixo. Os outros veículos ficam para a fase 5.
 
 ## O que mudou
 
@@ -48,3 +48,54 @@ Memória de texturas na Alta a 1280 × 720: cerca de 200 MB. Simulação: 0,2 a 
 - Os retrovisores não mostram adversários nem o pó.
 - O nível Ultra, a resolução dinâmica mais fina, os vidros partidos e os painéis soltos ficam para a fase 6.
 - O carregamento tem barra de progresso, mas é feito todo no arranque.
+
+# Gráficos: restantes regiões (fase 4)
+
+Antes e depois nos mesmos pontos em `docs/capturas/fase-4/comparacao.jpg`.
+
+## O que mudou
+
+| Região | Chão | Vegetação e cenário |
+| --- | --- | --- |
+| Algarve | Terra vermelha, com manchas de erva e xisto | Sobreiros com o tronco descortiçado, estevas em flor, moitas. Casas caiadas com telha, soco e molduras de cor. Ribeiros barrentos |
+| Rekkam | Pedra partida escura e rocha cinzenta | Sem árvores: só ervas e matos secos, muita pedra |
+| Merzouga | Areia alaranjada | Acácias isoladas. A Gara Medouar mostra as camadas de sedimento |
+| Saara e Chegaga | As camadas do troço de referência | Acácias e, junto às aldeias, tamareiras |
+| Plage Blanche | Areia de praia, molhada junto ao mar | Atlântico com rebentação e espuma. A neblina marítima aumenta ao aproximar da costa |
+| Marraquexe | Terra rosada | Palmeiral e Alto Atlas com neve ao fundo |
+
+- **Plantas:** modelos originais com três níveis de detalhe. Ao longe passam a uma imagem de si próprias. As folhas deixam passar a luz do sol e a sombra tem o recorte das folhas.
+- **Aldeias:** geometria única por aldeia, com janelas e portas recuadas e uma torre. No sul são de taipa, com vigas à vista e merlões.
+- **Chão por região:** cada região usa cinco de onze texturas e só descarrega as suas.
+- **Física:** acácias e palmeiras novas têm colisão e ficam afastadas da pista. O percurso, o roadbook e as superfícies não mudaram.
+
+## Os cinco piores defeitos encontrados, e a correção
+
+1. **Folhas brancas contra o sol.** As folhas viradas para trás refletiam o céu como vidro. A normal passou a nunca ficar de costas e o brilho baixou.
+2. **Sombras das árvores em blocos maciços.** A sombra ignorava o recorte das folhas.
+3. **Mar sem ondas e praia quase preta.** A malha da rebentação estava virada ao contrário, e a areia molhada era escura de mais.
+4. **Manchas roxas junto aos ribeiros e água azul.** O chão molhado refletia demasiado céu. A água passou a barrenta.
+5. **Falta de pedras para um dos lados e triângulos a mais no Rekkam.** As pedras passaram a ser colocadas de perto para longe, e os penedos distantes deixaram de lançar sombra.
+
+## Medidas
+
+Mesma máquina da fase 3: 4 vCPU Xeon a 2,6 GHz, **sem placa gráfica**. Qualidade alta a 1280 × 720. Valores de cada ponto em `docs/capturas/fase-4/medidas.json`.
+
+| Região | Chamadas, antes e depois | Triângulos, antes e depois | Texturas |
+| --- | --- | --- | --- |
+| Algarve | 396 → 441 | 5,1 → 4,1 milhões | 221 MB |
+| Rekkam | 390 → 402 | 5,9 → 5,1 milhões | 221 MB |
+| Merzouga | 370 → 362 | 1,7 → 1,7 milhões | 222 MB |
+| Saara | 417 → 441 | 2,9 → 2,4 milhões | 221 MB |
+| Plage Blanche | 371 → 376 | 1,9 → 1,8 milhões | 222 MB |
+| Marraquexe | 347 → 379 | 5,0 → 3,6 milhões | 220 MB |
+
+Simulação: 0,2 a 0,5 ms por passo.
+
+## O que ficou aquém ou por verificar
+
+- As imagens por segundo numa placa a sério continuam por medir. Os triângulos ainda são muitos para uma placa modesta: a fase 6 trata disso.
+- O WebGPU foi testado em software no Prólogo e na Plage Blanche, a 640 × 360. As outras regiões só em WebGL 2.
+- Ao longe, as árvores são imagens planas e a passagem entre níveis nota-se se se olhar com atenção.
+- As casas não têm interior e repetem poucas formas. Não há pessoas nem animais.
+- As ondas são um efeito visual: não há física do mar.
