@@ -136,7 +136,13 @@ for q in (-1, 1):
         if v.co.y > 0: v.co.x *= .72; v.co.z *= .62
     me = modify(mesh(bmx), ('SUBSURF', dict(levels=3, render_levels=3))); me.transform(M.Translation(both_) @ M.Diagonal((1.28, 1.2, 1.28, 1)))
     add('porta_' + ('e' if q < 0 else 'd'), me, PAINT, 180)
-    lathe('porta_' + ('e' if q < 0 else 'd'), 'espelho', [(0, 0), (.055, 0)], (q*.93,.562,1.0), (0,-1,0), 24)
+    g_ = 'porta_' + ('e' if q < 0 else 'd')
+    # vidro do espelho virado a meio entre o olho do piloto e o horizonte atrás
+    n_ = (V((-.36,-.12,1.205)) - V((q*.93,.56,1.0))).normalized() + V((0,-1,.02)); n_.normalize(); s_ = n_.cross(V((0,0,1))).normalized(); t_ = s_.cross(n_); c_ = V((q*.93,.553,1.0))
+    for mt, w_, h_, off in ((PLAST, .182, .122, 0), ('espelho', .166, .106, .003)):
+        bm = bmesh.new(); bm.faces.new([bm.verts.new(c_ + s_*x + t_*y + n_*off) for x, y in rrect(w_, h_, .034, 5)]); bm.normal_update()
+        if next(iter(bm.faces)).normal.dot(n_) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        add(g_, bm, mt, 40)
     tube('porta_' + ('e' if q < 0 else 'd'), PLAST, [(q*.80,.60,.90),(q*.86,.62,.96),(q*.90,.63,.985)], .012, 8, .03)
 # tomada de ar do tejadilho
 sec = [(.10, .17, .008), (.06, .185, .105), (-.05, .195, .118), (-.35, .185, .108), (-.75, .15, .07), (-1.02, .10, .012)]
@@ -200,7 +206,8 @@ for q in (-1, 1):
         for v in bm.verts: v.co.y -= .05 * ((yy + .03 - v.co.z) / .36)**2 + .006*sin(v.co.x*40)
         add('corpo', modify(mesh(bm), ('SOLIDIFY', dict(thickness=.006))), RUB, 40)
     # limpa-vidros
-tube('corpo', PLAST, [(-.10,.955,.958),(-.14,.935,.985)], .010, 8, 0); tube('corpo', PLAST, [(-.14,.94,.983),(.02,.70,1.16),(.06,.63,1.205)], .006, 6, .02); tube('corpo', RUB, [(-.02,.60,1.225),(.05,.655,1.19),(.13,.72,1.143)], .005, 6, 0)
+# limpa-vidros parado em baixo, ao longo da travessa
+cyl('corpo', PLAST, (-.16,.935,.955), (-.16,.925,.992), .014, 12); tube('corpo', PLAST, [(-.16,.925,.988),(.05,.905,1.004),(.30,.872,1.006)], .006, 8, .04); tube('corpo', RUB, [(.0,.893,.996),(.30,.862,.998),(.56,.795,.972)], .0055, 8, .1)
 # antenas
 for x, h, r in ((-.42,.62,.0022),(.42,.42,.0028)): cyl('tejadilho', RUB, (x,-.80,1.43), (x,-.80,1.47), .016, 12, .004, .008); cyl('tejadilho', PLAST, (x,-.80,1.46), (x,-.86,1.46+h), r, 6, 0)
 lathe('tejadilho', 'branco', [(0,.034),(.03,.032),(.048,.018),(.05,0)], (.0,-.60,1.53), (0,0,1), 24)

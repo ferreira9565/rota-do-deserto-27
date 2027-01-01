@@ -11,6 +11,8 @@ import { screenMaterial, type Livery } from './vehicleModel';
 
 /** Posições dos decalques no atlas de 4 × 2, iguais às do modelo. */
 const ATLAS = ['numero', 'kharif', 'alisio', 'duna', 'rota27', 'mare', 'xistral', 'rali'];
+/** Chapa clara por trás das marcas escuras que vão sobre fundo escuro. */
+const PLATE = new Set(['kharif', 'duna', 'mare']);
 /** Peças que se repetem ou se mexem: entram por canto, não com a carroçaria. */
 const LOOSE = new Set(['roda', 'roda_longe', 'travao', 'braco_inf', 'braco_sup', 'amort_corpo', 'amort_haste', 'mola', 'semieixo', 'tirante', 'volante', 'braco_cima', 'antebraco', 'mao', 'longe1', 'longe2']);
 const INSIDE = new Set(['interior', 'bancos', 'navegador', 'piloto', 'piloto_cabeca', 'ecra_dados', 'ecra_roadbook', 'ecra_nav']);
@@ -116,7 +118,15 @@ function atlas(num: number): THREE.CanvasTexture {
       x.fillStyle = '#fbf8ef';
       x.font = '900 54px "Arial Narrow", Arial, sans-serif';
       x.fillText('RALI 2027', ox + 256, oy + 474, 470);
-    } else if (img?.width) x.drawImage(img, 0, n === 'rali' ? 72 : 40, 512, n === 'rali' ? 112 : 176, ox, oy, 512, 512);
+    } else if (img?.width) {
+      if (PLATE.has(n)) {
+        x.fillStyle = '#f4ecd9';
+        x.beginPath();
+        x.roundRect(ox + 6, oy + 6, 500, 500, 34);
+        x.fill();
+      }
+      x.drawImage(img, 0, n === 'rali' ? 72 : 40, 512, n === 'rali' ? 112 : 176, ox, oy, 512, 512);
+    }
   });
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -275,7 +285,7 @@ export class CarModel {
       m.roughnessNode = T.mix(rough.add(grain.mul(0.12)), 0.95, g).clamp(0.03, 1);
       m.metalnessNode = metal.mul(g.oneMinus());
       m.clearcoatNode = coat.mul(g.mul(1.6).oneMinus().clamp(0, 1));
-      m.clearcoatRoughnessNode = T.float(0.06).add(g.mul(0.5));
+      m.clearcoatRoughnessNode = T.float(0.1).add(g.mul(0.5));
     };
     const P: N = T.positionGeometry, speck = T.texture(noiseTexture(), P.xy.add(P.z).mul(3.7)).z.sub(0.5), F = T.float;
     if (name === 'pintura') {
@@ -435,6 +445,8 @@ export class CarModel {
   }
 
   setInterior(on: boolean) {
+    // com o painel do carro à frente, o do ecrã só repetia e tapava o volante
+    document.body.classList.toggle('cabina', on);
     this.interior = on;
     if (this.head) this.head.visible = !on;
   }
@@ -487,6 +499,7 @@ export class CarModel {
   }
 
   dispose() {
+    if (this.interior) document.body.classList.remove('cabina');
     for (const m of this.mats.values()) m.dispose();
     for (const s of this.screens) s.tex.dispose();
     this.decals.dispose();

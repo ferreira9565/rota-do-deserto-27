@@ -14,7 +14,7 @@ python ferramentas/modelo/carro.py carro.glb
 node ferramentas/glb.mjs carro.glb public/models/ultimate/vehicle.glb
 ```
 
-São cerca de 220 mil triângulos montados, com rodas, interior e tripulação. Acima de 32 m da câmara os adversários usam `longe1` (24 mil) e acima de 110 m `longe2` (5 mil).
+São cerca de 217 mil triângulos montados, com rodas, interior e tripulação. Acima de 32 m da câmara os adversários usam `longe1` (24 mil) e acima de 110 m `longe2` (5 mil).
 
 ## Convenções
 

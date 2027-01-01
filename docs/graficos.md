@@ -20,6 +20,14 @@ Etapa 5, dos 1,8 aos 3,8 km: gravilha e depois dunas, com o Ultimate. Antes e de
 4. **A pista quase não se via na gravilha**, o que prejudicava a navegação. Ganhou contraste.
 5. **Mais de mil chamadas de desenho só por causa do carro.** As peças fixas juntaram-se e os materiais simples passaram a um só.
 
+## Segunda afinação
+
+- A oclusão ambiente de ecrã deixou de se aplicar aos veículos, que já a trazem calculada. Acabou o grão escuro no capô, no interior e na traseira vista através do pó.
+- Limpa-vidros parado em baixo, fora da vista. Espumas da célula com pontas redondas e cintas.
+- Espelhos virados para o piloto: mostram o céu e o horizonte atrás, mas não os outros carros.
+- Na vista interior do Ultimate, a velocidade e o CAP só aparecem no painel do próprio carro. O aviso de zona limitada continua no ecrã.
+- Logótipos escuros com chapa clara por trás.
+
 ## Medidas
 
 Máquina: contentor na nuvem com 4 vCPU Xeon a 2,6 GHz e **sem placa gráfica**. Tudo foi desenhado por software, por isso não há aqui valores de imagens por segundo.
@@ -36,7 +44,7 @@ Memória de texturas na Alta a 1280 × 720: cerca de 200 MB. Simulação: 0,2 a 
 
 - As imagens por segundo numa placa a sério, incluindo o alvo de 60 fps.
 - O WebGPU só foi testado em software e com um ecrã simulado, a 640 × 360. A imagem foi igual à do WebGL 2.
-- O carro montado tem cerca de 220 mil triângulos com rodas, interior e tripulação.
-- Retrovisores sem reflexo do que vem atrás: só refletem o céu e o chão.
+- O carro montado tem cerca de 217 mil triângulos com rodas, interior e tripulação.
+- Os retrovisores não mostram adversários nem o pó.
 - O nível Ultra, a resolução dinâmica mais fina, os vidros partidos e os painéis soltos ficam para a fase 6.
 - O carregamento tem barra de progresso, mas é feito todo no arranque.

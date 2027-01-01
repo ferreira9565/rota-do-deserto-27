@@ -56,7 +56,7 @@ export class Post {
       occ.samples.value = 8;
       occ.useTemporalFiltering = true;
       const far = T.smoothstep(40, 110, sp.getViewZNode().negate());
-      c = T.vec4(col.rgb.mul(T.mix(occ.getTextureNode().r.mul(0.6).add(0.4), 1, far)), 1);
+      c = T.vec4(col.rgb.mul(T.mix(occ.getTextureNode().r.mul(0.6).add(0.4), 1, far.max(sp.getTextureNode('velocity').z.clamp(0, 1)))), 1);
       const taa: N = traa(c, depth, sp.getTextureNode('velocity'), cam);
       this.free.push(() => occ.dispose(), () => taa.dispose());
       c = taa;

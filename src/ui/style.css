@@ -18,6 +18,8 @@ button:focus-visible { outline: 4px solid var(--perigo); outline-offset: 2px; }
 #painel { position: absolute; left: 20px; bottom: 20px; display: flex; background: var(--papel); border: 3px solid var(--tinta); }
 .cel { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 8px 14px; min-width: 96px; border-left: 3px solid var(--tinta); }
 .cel:first-child { border-left: 0; }
+.cabina .cel.cap, .cabina .cel.vel:not(:has(#zona:not([hidden]))) { display: none; }
+.cabina .cel.cap + .cel { border-left: 0; }
 .cel b { font: 700 24px/1.1 var(--titulo); }
 .cel i { font-style: normal; font-size: 13px; }
 .vel { min-width: 150px; }

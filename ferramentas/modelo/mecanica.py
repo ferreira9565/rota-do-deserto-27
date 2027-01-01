@@ -45,7 +45,7 @@ lathe('roda', 'disco', [(.085,-.040),(.165,-.040),(.165,-.066),(.085,-.066)], se
 tyre('roda_longe', 20, False); rim('roda_longe', False)
 # suplentes deitados, com cinta
 for k, y in enumerate((.755, 1.075)):
-    g = f'suplente{k}'; tyre(g, 20, True); rim(g, False)
+    g = f'suplente{k}'; tyre(g, 20, k == 1); rim(g, False)
     for o in GROUPS[g]: o.data.transform(M.Translation((0, -1.44 + k*.10, y)) @ M.Rotation(-pi/2, 4, 'Y') @ M.Rotation(.3*k, 4, 'X') @ M.Diagonal((.92,.94,.94,1)))
 tube('traseira', 'laranja', [(-.50,-1.40,.62),(-.47,-1.40,1.26),(.47,-1.40,1.26),(.50,-1.40,.62)], .012, 6, .05)
 # ---------------------------------------------------------------- mecânica de um canto, construída ao longo do eixo +x
