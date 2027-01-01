@@ -236,3 +236,28 @@ As chamadas subiram porque capô, portas e guarda-lamas passaram a ser peças se
 - As peças caídas ficam no chão, mas o carro passa por elas sem lhes tocar. A mota não perde peças.
 - Os trilhos e as bermas da pista não se sentem na suspensão.
 - Há contornos serrilhados no carro nas capturas. A ferramenta só desenha 12 fotogramas; falta ver com o jogo a correr.
+
+# Gráficos: recursos digitalizados (fase 7)
+
+A distância que faltava estava em quatro sítios: plantas desenhadas à mão, chão liso, casas pintadas por fórmula e encostas de terra sem rocha. Os quatro passaram a partir de fotografias e digitalizações CC0 (lista em `ASSETS.md`), mantendo o percurso, o roadbook e a paisagem de cada região.
+
+## O que mudou
+
+- **Árvores e matos:** sobreiros, acácias, aroeiras e espinheiros vêm de plantas digitalizadas. `ferramentas/arvores.py` fica com o tronco e os ramos grossos, junta as folhas em molhos e fotografa cada molho com cor, recorte e relevo. Três níveis: inteira até 48 m, reduzida até 140 m, fotografia de si própria daí para a frente. A tamareira continua a ser a nossa.
+- **Chão com fundo:** em qualidade alta, até 15 m do carro, desce-se pelo relevo da fotografia ao longo do olhar e procura-se quem faça sombra. As pedras tapam o que está atrás. Calcula-se uma vez por ponto, para a camada que manda ali. É só imagem: a malha da física não mudou.
+- **Falésias e paredes de rocha:** três rochas digitalizadas encostadas às encostas com mais de 27°, só onde o terreno as ampara. Aparecem sobretudo no Rekkam, na mesa da etapa 4 e nas etapas 10 e 11.
+- **Casas:** reboco, pedra e telha fotografados. As de taipa ganharam cimo gasto e irregular, casota de escada no terraço, goteiras e mantas a secar.
+- **Pó:** mais denso e mais duradouro, e faz sombra no chão.
+
+## Medidas
+
+Mesma máquina: 4 vCPU, **sem placa gráfica**, WebGL 2 em software, qualidade alta. No Algarve, parado junto às árvores (etapa 1, 40 %), a imagem passou de 4,9 para 5,8 milhões de triângulos antes de aligeirar as pedras e os penedos ao longe. As medidas finais, etapa a etapa, ainda não estão aqui: a passagem do revisor pelas 13 etapas estava a correr quando isto foi escrito.
+
+O jogo compilado passou de 58 para 79 MB. Cada jogador descarrega no arranque mais cerca de 15 MB (vegetação e rochas); o chão e as paredes vêm com a etapa.
+
+## O que ficou aquém ou por verificar
+
+- **Fluidez numa placa gráfica a sério não foi medida.** O relevo do chão e a sombra do pó são os custos novos; a qualidade média não tem o primeiro.
+- As falésias não têm colisão: ficam a mais de 16 m da pista, em encostas que os carros não sobem.
+- Algumas pontas de rocha ainda se veem soltas do terreno ao perto.
+- As estevas passaram a ser representadas por um arbusto de folha escura parecido; não há digitalização livre de esteva.
