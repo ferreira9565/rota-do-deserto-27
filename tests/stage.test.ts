@@ -136,4 +136,16 @@ describe('danos', () => {
     d.nextRepair()!.apply();
     expect(d.parts.suspensao).toBe(0.4);
   });
+  it('com os danos desligados nada se estraga, e o que vinha estragado não se sente nem se perde', () => {
+    const d = new Damage();
+    d.enabled = d.off = true;
+    d.parts.motor = 1;
+    d.tyres[1] = 0;
+    d.landing(30);
+    d.crash(12, 1);
+    expect([d.parts.suspensao, d.parts.direcao, d.takeHits().length, d.takeEvents().length]).toEqual([0, 0, 0, 0]);
+    expect([d.power, d.topSpeed(40), d.isFlat(1), d.broken, d.nextRepair()]).toEqual([1, 40, false, null, null]);
+    d.off = false;
+    expect([d.broken, d.isFlat(1)]).toEqual(['motor', true]);
+  });
 });

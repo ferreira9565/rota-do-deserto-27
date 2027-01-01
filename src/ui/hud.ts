@@ -159,7 +159,7 @@ export class Hud {
   }
 
   damage(d: Damage) {
-    this.dmg = d;
+    this.dmg = d.off ? null : d;
     this.d.temp = d.temp;
   }
 

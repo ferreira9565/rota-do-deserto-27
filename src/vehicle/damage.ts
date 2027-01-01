@@ -16,6 +16,8 @@ const PUNCTURE: Record<Pressure, number> = { 0: 1.9, 1: 1, 2: 0.55 };
 /** Estado mecânico do veículo. 0 = novo, 1 = no limite. */
 export class Damage {
   enabled = false;
+  /** Danos desligados nas opções: nada se estraga, e o que já vinha estragado não se sente nem se perde. */
+  off = false;
   /** Multiplicador da dificuldade. */
   severity = 1;
   /** Robustez do veículo. */
@@ -50,7 +52,7 @@ export class Damage {
   }
 
   isFlat(i: number) {
-    return this.tyres[i] <= 0;
+    return !this.off && this.tyres[i] <= 0;
   }
 
   /** Avisos novos desde a última leitura. */
@@ -59,7 +61,7 @@ export class Damage {
   }
 
   private hurt(p: Part, amount: number) {
-    if (!this.enabled || amount <= 0) return;
+    if (!this.enabled || this.off || amount <= 0) return;
     const was = this.parts[p], now = (this.parts[p] = Math.min(1, was + (amount * this.severity) / this.tough));
     if (was < 0.98 && now >= 0.98) return void this.events.push(`${PART_NAME[p]} ${p === 'motor' ? 'partido' : 'partida'}: máximo 50 km/h. Para e remenda com G`);
     for (const [lim, txt] of [[0.3, 'com folga'], [0.6, 'danificad'], [0.9, 'quase partid']] as const)
@@ -99,6 +101,7 @@ export class Damage {
 
   /** Pancada na carroçaria: variação brusca de velocidade em m/s; `side` >0 = pela direita, `back` >0 = por trás. */
   crash(dv: number, side: number, back = 0) {
+    if (this.off) return;
     if (this.hits.length < 8) this.hits.push({ dv, x: side / dv, z: back / dv });
     const e = Math.max(0, dv - 1.2);
     if (e > 0 && this.enabled) this.pull = clamp(this.pull - Math.sign(side || 1) * e * 0.06, -1, 1);
@@ -108,7 +111,7 @@ export class Damage {
   }
 
   step(dt: number, wheels: WheelLoad[], nominal: number, pressure: Pressure, rpmFrac: number, throttle: number, speed: number) {
-    if (!this.enabled) return;
+    if (!this.enabled || this.off) return;
     let slip = 0;
     wheels.forEach((w, k) => {
       const i = this.bike ? k * 2 : k;
@@ -131,6 +134,7 @@ export class Damage {
 
   /** Peça completamente partida, se houver. */
   get broken(): Part | null {
+    if (this.off) return null;
     return (Object.keys(this.parts) as Part[]).find((p) => this.parts[p] >= 0.98) ?? null;
   }
 
@@ -140,25 +144,29 @@ export class Damage {
   }
 
   // efeitos na condução
+  private felt(p: Part) {
+    return this.off ? 0 : this.parts[p];
+  }
   get power() {
-    return 1 - 0.55 * this.parts.motor ** 1.2;
+    return 1 - 0.55 * this.felt('motor') ** 1.2;
   }
   get spring() {
-    return 1 - 0.28 * this.parts.suspensao;
+    return 1 - 0.28 * this.felt('suspensao');
   }
   get damper() {
-    return 1 - 0.55 * this.parts.suspensao;
+    return 1 - 0.55 * this.felt('suspensao');
   }
   get steerLimit() {
-    return 1 - 0.38 * this.parts.direcao;
+    return 1 - 0.38 * this.felt('direcao');
   }
   /** Desvio permanente da direção (rad). */
   get steerBias() {
-    return this.pull * this.parts.direcao * 0.05;
+    return this.pull * this.felt('direcao') * 0.05;
   }
 
   /** O que se pode fazer parado na pista, sem assistência. */
   nextRepair(): Repair | null {
+    if (this.off) return null;
     const i = this.tyres.findIndex((t) => t <= 0);
     if (i >= 0 && this.spares > 0)
       return { label: 'Trocar roda', seconds: 10, apply: () => { this.tyres[i] = 1; this.spares--; } };
