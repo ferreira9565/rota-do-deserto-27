@@ -1,6 +1,7 @@
-"""Vegetação das regiões, toda original: sobreiro, acácia, tamareira, esteva e moita.
+"""Vegetação das regiões. Sobreiro, alfarrobeira, acácia, aroeira e espinheiro vêm de plantas digitalizadas (arvores.py); a tamareira é original.
 Uso (numa pasta de trabalho):  python vegetacao.py casca      prepara a casca.jpg a partir de casca0.jpg, a cor da fotografia original
-                               python vegetacao.py ramos      desenha os ramos de folhas (folhas.png)
+                               python vegetacao.py ramos      desenha a folha da tamareira (folhas.png)
+                               python arvores.py <planta>     para cada planta digitalizada
                                python vegetacao.py modelos    monta as plantas, desenha as de longe (longe.png) e exporta vegetacao.glb
 A casca vem de uma fotografia CC0 (Poly Haven `jolcham_oak_bark_01`). Depois: glb.mjs comprime."""
 import bpy, bmesh, math, random, sys
@@ -17,9 +18,6 @@ for o in list(bpy.data.objects): bpy.data.objects.remove(o)
 sc = bpy.context.scene
 R = random.Random(7)
 rnd = lambda a=0., b=1.: a + (b - a) * R.random()
-# células do atlas de folhas em píxeis (x, y a partir de baixo, largura, altura)
-A = 1024
-CELL = {'palma': (0, 0, 256, 1024), 'sobro': (256, 0, 512, 512), 'acacia': (256, 512, 512, 512), 'esteva': (768, 0, 256, 512), 'moita': (768, 512, 256, 512)}
 
 def emit(name, img=None, alpha=False):
     """Material sem luz: cor dos vértices, com ou sem imagem recortada."""
@@ -86,58 +84,6 @@ def stem(m, a, b, r0, r1, col, n=5):
     d = (b - a).normalized(); x = d.orthogonal().normalized(); y = d.cross(x); pts = [q + (x * math.cos(k * 2 * math.pi / n) + y * math.sin(k * 2 * math.pi / n)) * r for q, r in ((a, r0), (b, r1)) for k in range(n)]
     m.add(pts, [(k, (k + 1) % n, n + (k + 1) % n, n + k) for k in range(n)], [jit(col, .1) for _ in pts])
 
-def twig_sobro(m, W, H):
-    # raminho denso, folha pequena e dura, clara por baixo
-    for s in range(46):
-        b = V((rnd(-.42, .42) * W, rnd(-.46, .25) * H, rnd(-.12, .12))); a = rnd(-.9, .9) + b.x * 1.1; d = V((math.sin(a), math.cos(a), rnd(-.15, .25))); L = rnd(.2, .34) * H
-        shade = .62 + .9 * (b.z + .12) * 1.6
-        stem(m, b, b + d * L, .006, .003, (.16, .11, .07))
-        for i in range(10):
-            t = i / 9; p = b + d * (L * t); q = 1 if i % 2 else -1; n = d.cross(V((0, 0, 1))).normalized() * q; dd = (d * rnd(.3, .9) + n + V((0, 0, rnd(-.3, .5)))).normalized()
-            under = rnd() < .2; c = (.34, .37, .27) if under else (.13 + rnd(0, .05), .185 + rnd(0, .06), .065)
-            leaf(m, p, dd, V((rnd(-1, 1), rnd(-1, 1), .3)).cross(dd) + V((0, 0, .2)).cross(dd), rnd(.06, .09) * H, rnd(.016, .022) * H, tuple(x * shade for x in c), 3)
-def twig_moita(m, W, H):
-    for s in range(20):
-        b = V((rnd(-.25, .25) * W, rnd(-.5, -.1) * H, rnd(-.1, .1))); a = b.x / W * 2.4 + rnd(-.45, .45); d = V((math.sin(a) * .8, 1, rnd(-.1, .2))).normalized(); L = rnd(.3, .58) * H; shade = .66 + 1.5 * (b.z + .1)
-        stem(m, b, b + d * L, .006, .002, (.2, .15, .1))
-        for i in range(15):
-            t = .1 + .9 * i / 14; p = b + d * (L * t); q = 1 if i % 2 else -1; n = d.cross(V((0, 0, 1))).normalized() * q; dd = (d * rnd(.6, 1.2) + n + V((0, 0, rnd(-.3, .5)))).normalized(); c = (.24 + rnd(0, .06), .27 + rnd(0, .05), .15)
-            leaf(m, p, dd, V((rnd(-1, 1), rnd(-1, 1), .6)).cross(dd), rnd(.045, .075) * H, rnd(.008, .012) * H, tuple(x * shade for x in c), 3)
-def twig_esteva(m, W, H):
-    tips = []
-    for s in range(13):
-        b = V((rnd(-.16, .16) * W, -.5 * H, rnd(-.1, .1))); a = (s / 12 - .5) * 1.15 + rnd(-.1, .1); d = V((math.sin(a) * .62, math.cos(a), rnd(-.08, .12))).normalized(); L = rnd(.55, .93) * H * (1 - abs(a) * .3); shade = .62 + 1.4 * (b.z + .1)
-        stem(m, b, b + d * L, .008, .003, (.24, .13, .08)); tips.append(b + d * L)
-        for i in range(17):
-            t = .16 + .84 * i / 16; p = b + d * (L * t)
-            for q in (-1, 1):
-                n = d.cross(V((0, 0, 1))).normalized() * q; dd = (d * rnd(.7, 1.3) + n * .8 + V((0, 0, rnd(-.2, .5)))).normalized(); c = (.12 + rnd(0, .05), .17 + rnd(0, .06), .07)
-                leaf(m, p, dd, V((rnd(-.5, .5), rnd(-.5, .5), 1)).cross(dd), rnd(.07, .115) * H, rnd(.0065, .0095) * H, tuple(x * shade for x in c), 3, .5, .3)
-    for p in R.sample(tips, 5):  # flor branca com mancha escura no pé de cada pétala
-        r = .052 * H; p = p + V((0, 0, .16)); tilt = V((rnd(-.4, .4), rnd(0, .5), 1)).normalized(); x = tilt.orthogonal().normalized(); y = tilt.cross(x); a0 = rnd(0, 6)
-        for k in range(5):
-            pts, cols = [p], [(.55, .42, .06)]
-            for j, (rr, c) in enumerate(((.24, (.24, .02, .05)), (.42, (.86, .83, .76)), (.8, (.95, .94, .9)), (1.02, (.9, .89, .85)))):
-                for e in (-1, 0, 1):
-                    an = a0 + k * 1.2566 + e * (.5 + .13 * (j in (1, 2))); pts.append(p + (x * math.cos(an) + y * math.sin(an)) * r * rr * (1 if e == 0 else .93) + tilt * (r * .3 * rr * rr + .002 * k)); cols.append(c if not (j == 0 and e) else (.8, .72, .62))
-            f = [(0, 1, 2), (0, 2, 3)]
-            for j in range(3): a = 1 + j * 3; f += [(a, a + 3, a + 4, a + 1), (a + 1, a + 4, a + 5, a + 2)]
-            m.add(pts, f, cols)
-        for k in range(16):
-            an = rnd(0, 6.28); q = p + (x * math.cos(an) + y * math.sin(an)) * r * rnd(.02, .17) + tilt * (r * .2); stem(m, q - tilt * .004, q + tilt * .006, .004, .004, (.85, .6, .06), 4)
-def twig_acacia(m, W, H):
-    # folha composta minúscula, ramos cinzentos com espinhos claros
-    for s in range(24):
-        b = V((rnd(-.46, .46) * W, rnd(-.48, .28) * H, rnd(-.1, .1))); a = rnd(-1.2, 1.2); d = V((math.sin(a), math.cos(a) * .8, rnd(-.1, .15))).normalized(); L = rnd(.18, .38) * H; shade = .7 + 1.4 * (b.z + .1)
-        stem(m, b, b + d * L, .006, .002, (.3, .25, .2))
-        for i in range(9):
-            p = b + d * (L * (i + .5) / 9); q = 1 if i % 2 else -1; n = d.cross(V((0, 0, 1))).normalized() * q
-            if i % 2: stem(m, p, p + (n + d * .3).normalized() * .035 * H, .0022, .0006, (.75, .72, .64), 3)
-            for e in range(2):
-                dd = (n * rnd(.4, 1) + d * rnd(-.2, 1) + V((0, 0, rnd(-.2, .5)))).normalized(); l = rnd(.045, .07) * H; c = tuple(x * shade for x in (.19 + rnd(0, .05), .235 + rnd(0, .05), .11)); s2 = dd.cross(V((0, 0, 1))).normalized()
-                for j in range(7):
-                    o = p + dd * (l * (j + 1) / 7)
-                    for z in (-1, 1): leaf(m, o, (s2 * z + dd * .35), dd, .017 * H, .0042 * H, c, 2, 0, 0, 1)
 def palm_frond(m, W, H):
     # uma folha inteira, com os folíolos em V
     a, b = V((0, -.5 * H, 0)), V((0, .49 * H, 0))
@@ -149,16 +95,10 @@ def palm_frond(m, W, H):
             leaf(m, p, d, V((0, 1, .5)), l * rnd(.88, 1.05), .0095 * H, jit(c, .14), 4, .5, .12, 1.15)
 
 def ramos():
-    mat = emit('e'); out = np.zeros((A, A, 4), np.float32)
-    for n, fn in (('sobro', twig_sobro), ('moita', twig_moita), ('esteva', twig_esteva), ('acacia', twig_acacia), ('palma', palm_frond)):
-        x, y, w, h = CELL[n]; m = Mesh(); fn(m, w / h * 1., 1.); o = m.obj(n, mat, False)
-        render(f'_{n}.png', w, h, M.Translation((0, 0, 5)), 1.); a = load_png(f'_{n}.png'); a[..., :3] = np.where(a[..., 3:] > .01, a[..., :3] / np.maximum(a[..., 3:], .01) if False else a[..., :3], 0)
-        out[y:y + h, x:x + w] = spread(a); bpy.data.objects.remove(o); print(n, 'cobertura', round(float((a[..., 3] > .5).mean()), 2))
-    save_png('folhas.png', out)
+    m = Mesh(); palm_frond(m, .25, 1.); m.obj('palma', emit('e'), False); render('_palma.png', 256, 1024, M.Translation((0, 0, 5)), 1.); save_png('folhas.png', spread(load_png('_palma.png')))
 
 # ---------------------------------------------------------------- plantas
-def uvc(n, u, v, pad=3):
-    x, y, w, h = CELL[n]; return ((x + pad + u * (w - 2 * pad)) / A, (y + pad + v * (h - 2 * pad)) / A)
+def uvc(u, v, pad=3): return ((pad + u * (256 - 2 * pad)) / 256, (pad + v * (1024 - 2 * pad)) / 1024)
 def tube(m, pts, radii, col, n=8, lump=.12, vs=.55, seed=0):
     """Tronco ou ramo: anel por ponto, irregular, com a casca enrolada."""
     N = len(pts); rings, cols, nors, uvs = [], [], [], []; r0 = random.Random(seed); ph = [r0.random() * 6.28 for _ in range(4)]; L = 0
@@ -173,64 +113,52 @@ def tube(m, pts, radii, col, n=8, lump=.12, vs=.55, seed=0):
     m.add(rings, f, cols, nors, uvs)
 def path(a, b, n, wob, bend=V((0, 0, 0))):
     return [a.lerp(b, i / n) + bend * math.sin(math.pi * i / n) + V((rnd(-1, 1), rnd(-1, 1), rnd(-.4, .4))) * wob * (0 < i < n) for i in range(n + 1)]
-def card(m, cell, c, up, face, w, h, nor, shade, bend=.18, seg=1):
-    """Cartão de folhas, dobrado ao meio; `nor` dá a normal arredondada da copa."""
-    up = up.normalized(); face = (face - up * face.dot(up)).normalized(); s = up.cross(face); pts, uv, cl, nn = [], [], [], []
-    flip = rnd() < .5
-    for j in range(seg + 1):
+# células das fotografias de molhos, 4 por planta, numa imagem de 2048
+ROW = {'sobreiro0': 0, 'sobreiro1': 0, 'acacia0': 1, 'aroeira': 2, 'espinho': 3}
+def uvm(row, k, u, v, pad=3): return ((k * 512 + pad + u * (512 - 2 * pad)) / 2048, ((3 - row) * 512 + pad + v * (512 - 2 * pad)) / 2048)
+def molho(m, row, k, c, up, face, w, h, nor, g, bend=.16):
+    """Cartão com a fotografia de um molho, dobrado ao meio."""
+    up = up.normalized(); face = (face - up * face.dot(up)).normalized(); s = up.cross(face); flip = rnd() < .5; pts, uv, cl, nn = [], [], [], []
+    for j in range(2):
         for i in range(3):
-            u, t = i / 2, j / seg; p = c + s * ((u - .5) * w) + up * ((t - .5) * h) + face * (bend * w * (abs(u - .5) * -2 + .5) - (bend * h * (t - .5) ** 2 if seg > 1 else 0))
-            pts.append(p); uv.append(uvc(cell, 1 - u if flip else u, t)); nn.append(nor(p)); cl.append(shade(p))
-    m.add(pts, [(j * 3 + i, j * 3 + i + 1, j * 3 + i + 4, j * 3 + i + 3) for j in range(seg) for i in range(2)], cl, nn, uv)
-
-def sobreiro(k, casca, folha):
-    """Tronco curto e torto, descortiçado em baixo (cor de ferrugem), copa larga e irregular. Cerca de 5,5 m."""
-    R.seed(11 + k * 5); raw = 1.65 + .25 * k; lean = V((rnd(-.5, .5), rnd(-.5, .5), 0)); fork = lean * .7 + V((0, 0, 1.95 + .3 * k))
-    bark = lambda p, i: (.50, .46, .41) if p.z > raw + .12 * math.sin(p.x * 21 + p.y * 17) else (.36 + .04 * math.sin(p.z * 9), .205, .145)
-    tr = path(V((0, 0, -.35)), fork, 9, .05, V((rnd(-.18, .18), rnd(-.18, .18), 0))); rt = [.47, .33, .28, .255, .245, .24, .235, .24, .25, .22]
-    lobes, limbs = [], []
-    for i in range(4 + k):
-        a = i * 6.283 / (4 + k) + rnd(-.35, .35); d = rnd(1.15, 1.75); e = fork + V((math.cos(a) * d, math.sin(a) * d, rnd(1.15, 1.9))); limbs.append((path(fork - V((0, 0, .1)), e, 5, .1, V((math.cos(a), math.sin(a), -.4)) * .25), e)); lobes.append((e + V((0, 0, .35)), rnd(.95, 1.3)))
-    lobes.append((fork + V((0, 0, 2.35)), 1.35)); ctr = fork + V((0, 0, 1.5)); top = max(c.z + r for c, r in lobes); low = min(c.z - r * .75 for c, r in lobes)
-    def nor(p):
-        c, r = min(lobes, key=lambda q: (p - q[0]).length / q[1]); return ((p - c).normalized() * .6 + (p - ctr).normalized() * .6 + V((0, 0, .25))).normalized()
-    def shade(p):
-        c, r = min(lobes, key=lambda q: (p - q[0]).length / q[1]); k = min(1.15, max(0, (p - c).length / r)); g = (.42 + .58 * k) * (.66 + .42 * (p.z - low) / (top - low)); return (g, g, g)
-    out = []
+            u = i / 2; d = (u - .5) * w; p = c + s * d + up * ((j - .5) * h) + face * (bend * w * (.25 - abs(u - .5))); pts.append(p); uv.append(uvm(row, k, 1 - u if flip else u, j)); q = g * (.88 + .2 * j); cl.append((q, q, q)); nn.append((nor + s * ((u - .5) * .9) + up * ((j - .5) * .6)).normalized())
+    m.add(pts, [(i, i + 1, i + 4, i + 3) for i in range(2)], cl, nn, uv)
+def digital(n, tronco, copa):
+    """Árvore digitalizada (arvores.py): tronco e ramos simplificados, e um molho de cartões onde estava cada molho de folhas."""
+    d = np.load(f'{n}.npz'); cel = np.load('sobreiro0.npz' if n == 'sobreiro1' else f'{n}.npz')['spans']; span = float(cel.mean()); t = list(('sobreiro0', 'sobreiro1', 'acacia0')).index(n); out = []
     for lod in range(2):
-        R.seed(31 + k); b, f = Mesh(), Mesh(); n = (11, 6)[lod]
-        s = lambda l, q: l if lod == 0 else [l[0], *l[2:-1:3], l[-1]]
-        tube(b, s(tr, 0), s(rt, 0), lambda i, p: bark(p, i), n, .13, seed=k)
-        for j, (l, e) in enumerate(limbs):
-            rr = [.17, .14, .115, .09, .07, .045]; tube(b, s(l, 0) if lod == 0 else [l[0], l[3], l[5]], rr if lod == 0 else [.17, .1, .05], lambda i, p: (.44, .41, .37), (7, 4)[lod], .1, seed=j)
-            if lod == 0:
-                for q in range(4): a = l[3 + q % 2]; t = e + V((rnd(-1, 1), rnd(-1, 1), rnd(-.1, .9))) * .9; tube(b, path(a, t, 3, .07), [.06, .045, .03, .012], lambda i, p: (.36, .33, .3), 4, .05, seed=q)
-        for c, r in lobes:
-            N = round((58, 15)[lod] * r * r / 1.3)
-            for i in range(N):
-                z = 1 - 1.72 * (i + .5) / N; a = i * 2.39996 + rnd(-.3, .3); q = V((math.cos(a) * math.sqrt(1 - z * z), math.sin(a) * math.sqrt(1 - z * z), z)); p = c + V((q.x, q.y, q.z * .8)) * r * rnd(.62, 1.0)
-                if p.z < low: continue
-                face = (q + V((rnd(-1, 1), rnd(-1, 1), rnd(-.2, .9))) * .65).normalized(); up = V((rnd(-1, 1), rnd(-1, 1), rnd(-.2, 1))); w = rnd(.85, 1.15) * (1, 1.85)[lod]; card(f, 'sobro', p, up, face, w, w, nor, shade, .16)
-        out.append((b.obj(f'sobreiro{k}_{lod}_casca', casca), f.obj(f'sobreiro{k}_{lod}_folha', folha)))
+        R.seed(17 + t); b, f = Mesh(), Mesh()
+        for part in 'tb':
+            P, U, N, F, L = (d[f'{part}{lod}_{q}'] for q in 'vunfl'); cols = []
+            for p, l in zip(P, L):
+                g = .5 + .62 * float(l); c = (g, g, g)
+                # sobreiro descortiçado: em baixo fica a cor de ferrugem
+                if n == 'sobreiro0' and part == 't' and p[2] < 1.75 + .16 * math.sin(p[0] * 21 + p[1] * 17): c = (g * 1.12, g * .62, g * .42)
+                cols.append(c)
+            # imagem dos troncos: um quarto para cada árvore, e no quarto livre uma tira por ramo
+            x0, y0 = (t % 2 * .5, .5 - t // 2 * .5); uv = [(x0 + .5 * float(u), y0 + .5 * float(w)) for u, w in U] if part == 't' else [(.5 + .125 * t + .004 + .117 * min(1, float(u) / .215), .5 * float(w)) for u, w in U]
+            b.add([V(p) for p in P.tolist()], F.tolist(), cols, [V(q) for q in N.tolist()], uv)
+        C, r0, l, nn = d[f'c{lod}'], d[f'r{lod}'], d[f'l{lod}'], d[f'n{lod}']; base = float(d['r0'].mean())
+        for c, r, g, q in zip(C, r0, l, nn):
+            q = V(q.tolist()); c = V(c.tolist()); w = span * min(1.5, max(.8, float(r) / (base if lod == 0 else r0.mean()))) * (1.04 if lod == 0 else float(r0.mean()) / base * .96); g = .34 + .74 * float(g); tilt = V((rnd(-1, 1), rnd(-1, 1), rnd(-1, 1))) * .4; up = V((rnd(-.45, .45), rnd(-.45, .45), 1)); s = up.cross(q).normalized()
+            molho(f, ROW[n], R.randrange(4), c, up, q + tilt, w, w, q, g); molho(f, ROW[n], R.randrange(4), c, up, s + tilt, w, w, q, g)
+            if lod == 0 and rnd() < .55: molho(f, ROW[n], R.randrange(4), c, q + tilt, V((0, 0, 1)) + tilt, w, w, q, g)
+        out.append((b.obj(f'{n}_{lod}_casca', tronco), f.obj(f'{n}_{lod}_folha', copa)))
     return out
-
-def acacia(casca, folha):
-    """Copa chata em guarda-sol sobre ramos abertos. Cerca de 4,5 m."""
-    out = []
-    for lod in range(2):
-        R.seed(5); b, f = Mesh(), Mesh(); fork = V((.1, .05, 1.1)); tr = path(V((0, 0, -.3)), fork, 5, .05); tube(b, tr if lod == 0 else tr[::5], [.24, .17, .145, .13, .125, .12] if lod == 0 else [.2, .12], lambda i, p: (.47, .41, .35), (8, 5)[lod], .12)
-        ctr = V((0, 0, 2.2)); nor = lambda p: ((p - ctr).normalized() * .5 + V((0, 0, .8))).normalized(); shade = lambda p: (lambda g: (g, g, g))(.55 + .5 * max(0, min(1, (p.z - 3.1) / .9)))
-        for i in range(6):
-            a = i * 1.047 + rnd(-.3, .3); d = rnd(1.3, 2.1); e = V((math.cos(a) * d, math.sin(a) * d, rnd(3.0, 3.45))); l = path(fork - V((0, 0, .06)), e, 5, .08, V((-math.cos(a), -math.sin(a), 0)) * .3)
-            tube(b, l if lod == 0 else l[::5], [.095, .08, .065, .05, .04, .025] if lod == 0 else [.09, .03], lambda i, p: (.42, .37, .32), (6, 3)[lod], .08, seed=i)
-            if lod == 0:
-                for q in range(5): an = a + rnd(-.9, .9); r2 = d + rnd(-.5, .75); tube(b, path(l[3 + q % 2], V((math.cos(an) * r2, math.sin(an) * r2, rnd(3.3, 3.8))), 2, .06), [.035, .025, .01], lambda i, p: (.38, .34, .3), 4, .05, seed=q)
-        N = (150, 42)[lod]
-        for i in range(N):
-            r = 2.75 * math.sqrt((i + .5) / N); a = i * 2.39996 + rnd(-.2, .2); edge = (r / 2.75) ** 2; p = V((math.cos(a) * r, math.sin(a) * r, 3.72 - .45 * edge + rnd(-.3, .22) + .13 * math.sin(a * 3))); w = rnd(.8, 1.15) * (1, 1.8)[lod]
-            card(f, 'acacia', p, V((rnd(-1, 1), rnd(-1, 1), rnd(-.25, .35))), V((rnd(-.55, .55), rnd(-.55, .55), 1)), w, w, nor, shade, .1)
-        out.append((b.obj(f'acacia0_{lod}_casca', casca), f.obj(f'acacia0_{lod}_folha', folha)))
-    return out
+def arbusto(n, copa):
+    """Arbusto digitalizado: fotografias inteiras em planos cruzados, com molhos à frente ao perto."""
+    d = np.load(f'{n}.npz'); sp = d['spans']; H = float(d['c0'][:, 2].max()) + .15
+    for lod in range(3):
+        R.seed(23); f = Mesh()
+        for i, a in enumerate([(.4, 1.97, 1.1, 2.7), (.4, 1.97, 1.2), (.4, 1.97)][lod]):
+            k = i % 2; S = float(sp[2 + k]); fa = V((math.cos(a), math.sin(a), 0)); s = V((-fa.y, fa.x, 0)); m = float(d['lado'][k]); pts = [s * (m + (u - .5) * S) + V((0, 0, w * S - .03)) for w in (0, 1) for u in (0, 1)]
+            f.add(pts, [(0, 1, 3, 2)], [(.55,) * 3] * 2 + [(1.02,) * 3] * 2, [(s * ((u - .5) * 1.1) + fa * .15 + V((0, 0, .45 + w * .5))).normalized() for w in (0, 1) for u in (0, 1)], [uvm(ROW[n], 2 + k, u, w) for w in (0, 1) for u in (0, 1)])
+        if lod < 2:
+            o = sorted(range(len(d['c0'])), key=lambda i: -d['l0'][i])[:(len(d['c0']), 14)[lod]]
+            for i in o:
+                c, q = V(d['c0'][i].tolist()), V(d['n0'][i].tolist()); w = float(sp[0]) * min(1.5, max(.8, float(d['r0'][i] / d['r0'].mean()))) * (1.05, 1.7)[lod]; g = .36 + .74 * float(d['l0'][i]); up = V((rnd(-.5, .5), rnd(-.5, .5), 1)); molho(f, ROW[n], R.randrange(2), c, up, q + V((rnd(-1, 1), rnd(-1, 1), 0)) * .4, w, w, q, g)
+                if lod == 0: molho(f, ROW[n], R.randrange(2), c, up, up.cross(q), w, w, q, g)
+        f.obj(f'{n}_{lod}_folha', copa)
 
 def palmeira(casca, folha):
     """Tamareira de 7 m, com cicatrizes no tronco e saia de folhas secas."""
@@ -246,7 +174,7 @@ def palmeira(casca, folha):
             d = V((math.cos(a), math.sin(a), 0)); s = V((-d.y, d.x, 0)); p = top + d * .1 + V((0, 0, rnd(-.12, .15))); pt, uv, cl, nn = [], [], [], []; e = el
             for j in range(seg + 1):
                 t = j / seg; g = (.55 + .5 * t) * (1 if not dry else .8); c = (g, g, g) if not dry else (1.9 * g, 1.25 * g, .95 * g); u = V((0, 0, 1)) * math.cos(e) - d * math.sin(e)
-                for q in (-1, 0, 1): pt.append(p + s * (q * w * .5) + u * (abs(q) * w * .2)); uv.append(uvc('palma', .5 + q * .5, t)); cl.append(c); nn.append((nor(p) + u * .5 + s * q * .25).normalized())
+                for q in (-1, 0, 1): pt.append(p + s * (q * w * .5) + u * (abs(q) * w * .2)); uv.append(uvc(.5 + q * .5, t)); cl.append(c); nn.append((nor(p) + u * .5 + s * q * .25).normalized())
                 p = p + (d * math.cos(e) + V((0, 0, 1)) * math.sin(e)) * (L / seg); e -= (1.5 if not dry else .5) / seg * (.55 + .9 * t)
             f.add(pt, [(j * 3 + q, j * 3 + q + 1, j * 3 + q + 4, j * 3 + q + 3) for j in range(seg) for q in range(2)], cl, nn, uv)
         if lod == 0:  # cachos
@@ -256,22 +184,25 @@ def palmeira(casca, folha):
         out.append((b.obj(f'palmeira0_{lod}_casca', casca), f.obj(f'palmeira0_{lod}_folha', folha)))
     return out
 
-def mato(name, cell, H, rad, n, folha, seed):
-    """Arbusto de cartões em leque, escuro por dentro."""
-    for lod in range(3):
-        R.seed(seed); f = Mesh(); ctr = V((0, 0, H * .15)); N = (n, max(7, n // 3), 3)[lod]; nor = lambda p: ((p - ctr).normalized() * .7 + V((0, 0, .5))).normalized(); shade = lambda p: (lambda g: (g, g, g))((.4 + .62 * min(1, max(0, p.z / H))) * (.75 + .25 * min(1, V((p.x, p.y)).length / rad)))
-        for i in range(N):
-            a = i * 2.39996; k = math.sqrt((i + .5) / N) if lod < 2 else 0; d = V((math.cos(a), math.sin(a), 0)); tilt = .75 * k; up = V((0, 0, 1)) * math.cos(tilt) + d * math.sin(tilt); h = H * (rnd(.85, 1.1) if lod < 2 else 1.02); w = h * .5 * (1.1, 1.7, 2 * rad / H * 1.1)[lod]
-            c = d * (rad * .36 * k) + up * (h * .47); fa = (d + V((rnd(-1, 1), rnd(-1, 1), 0)) * .9) if lod < 2 else V((math.cos(i * 1.047), math.sin(i * 1.047), 0))
-            if lod == 2: up = V((0, 0, 1)); c = V((0, 0, h * .48))
-            card(f, cell, c, up, fa, w, h, nor, shade, .15 if lod < 2 else 0, 2 if lod == 0 else 1)
-        f.obj(f'{name}_{lod}_folha', folha)
 
 tris = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
 def modelos():
-    ims = [bpy.data.images.load('casca.jpg'), bpy.data.images.load('folhas.png')]; [i.scale(512, 512) for i in ims[:1]]
-    casca, folha = emit('casca', ims[0]), emit('folha', ims[1], True)
-    trees = {'sobreiro0': sobreiro(0, casca, folha), 'sobreiro1': sobreiro(1, casca, folha), 'acacia0': acacia(casca, folha), 'palmeira0': palmeira(casca, folha)}
+    # imagens: molhos e relevo (2048), troncos (2048), e a folha da palma (256 x 1024)
+    quads = np.zeros((2048, 2048, 4), np.float32); rel = np.ones((2048, 2048, 4), np.float32) * np.array([.5, .5, 1, 1], np.float32)
+    for n, row in ROW.items():
+        for k in range(4):
+            if n == 'sobreiro1': continue
+            a, q = load_png(f'{n}_cel{k}.png'), load_png(f'{n}_nor{k}.png'); y, x = (3 - row) * 512, k * 512
+            if n == 'acacia0': lum = a[..., :3] @ np.array([.3, .6, .1], np.float32); a[..., :3] = a[..., :3] * .35 + lum[..., None] * np.array([1.12, 1.02, .68], np.float32) * .72  # folha acinzentada do Saara
+            quads[y:y + 512, x:x + 512] = spread(a); e = q[..., 3:] > .5; rel[y:y + 512, x:x + 512, :3] = np.where(e, q[..., :3], rel[y:y + 512, x:x + 512, :3])
+    tr = np.zeros((2048, 2048, 4), np.float32); tr[..., 3] = 1
+    for t, (o, a, c) in enumerate((('island_tree_01', '', 'branches'), ('island_tree_02', '', 'branches'), ('tree_small_02', '', 'branch'))):
+        im = load_png(f'ph2/{o}/textures/{o}_diff_1k.jpg'); y, x = (1024 - t // 2 * 1024), t % 2 * 1024; tr[y:y + 1024, x:x + 1024, :3] = im[..., :3]; im = load_png(f'ph2/{o}/textures/{o}_{c}_diff_1k.jpg')
+        idx = np.linspace(0, 219, 256).astype(int); tr[:1024, 1024 + t * 256:1280 + t * 256, :3] = im[:, idx, :3]
+    for p, a in (('copas.png', quads), ('relevo.png', rel), ('troncos.png', tr)): save_png(p, a)
+    ims = [bpy.data.images.load(p) for p in ('casca.jpg', 'folhas.png', 'copas.png', 'troncos.png', 'relevo.png')]; ims[0].scale(512, 512); ims[4].scale(1024, 1024); ims[4].colorspace_settings.name = 'Non-Color'
+    casca, folha, copa, tronco = emit('casca', ims[0]), emit('folha', ims[1], True), emit('copa', ims[2], True), emit('casca_tronco', ims[3])
+    trees = {**{n: digital(n, tronco, copa) for n in ('sobreiro0', 'sobreiro1', 'acacia0')}, 'palmeira0': palmeira(casca, folha)}
     # de longe: fotografia da própria árvore em planos cruzados, com a normal de uma cúpula
     every = [o for t in trees.values() for p in t for o in p]; atlas = np.zeros((1024, 1024, 4), np.float32); planes = []
     for i, (n, t) in enumerate(trees.items()):
@@ -285,13 +216,14 @@ def modelos():
             d = V((math.cos(a), math.sin(a), 0)); pts = [d * (q * s / 2) + V((0, 0, z * s - .02)) for z in (0, 1) for q in (-1, 1)]; uv = [((x0 + 4 + u * 504) / 1024, (y0 + 4 + v * 504) / 1024) for v in (0, 1) for u in (0, 1)]
             m.add(pts, [(0, 1, 3, 2)], [(1, 1, 1)] * 4, [(d * q * .6 + V((0, 0, .35 + z * .5))).normalized() for z in (0, 1) for q in (-1, 1)], uv)
         m.obj(f'{n}_2_longe', longe)
-    mato('esteva', 'esteva', 1.35, .85, 26, folha, 3); mato('moita', 'moita', 1., .9, 24, folha, 8)
+    arbusto('aroeira', copa); arbusto('espinho', copa)
     for o in sc.objects:
         if o.type == 'MESH': o.hide_render = False; print(o.name, tris(o), [round(x, 2) for x in o.dimensions])
     # para exportar: materiais comuns com a imagem na cor
-    for m, img, al in ((casca, ims[0], 0), (folha, ims[1], 1), (longe, li, 1)):
+    for m, img, al in ((casca, ims[0], 0), (folha, ims[1], 1), (copa, ims[2], 1), (tronco, ims[3], 0), (longe, li, 1)):
         t = m.node_tree; t.nodes.clear(); b = t.nodes.new('ShaderNodeBsdfPrincipled'); o = t.nodes.new('ShaderNodeOutputMaterial'); i = t.nodes.new('ShaderNodeTexImage'); i.image = img; t.links.new(i.outputs[0], b.inputs['Base Color']); t.links.new(b.outputs[0], o.inputs[0])
         if al: t.links.new(i.outputs[1], b.inputs['Alpha'])
+        if m is copa: q = t.nodes.new('ShaderNodeTexImage'); q.image = ims[4]; w = t.nodes.new('ShaderNodeNormalMap'); t.links.new(q.outputs[0], w.inputs[1]); t.links.new(w.outputs[0], b.inputs['Normal'])
         b.inputs['Metallic'].default_value = 0; b.inputs['Roughness'].default_value = .8
     bpy.ops.export_scene.gltf(filepath='vegetacao.glb', export_format='GLB', export_yup=True, export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_normals=True, export_tangents=False)
 
