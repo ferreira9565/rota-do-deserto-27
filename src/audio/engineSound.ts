@@ -87,7 +87,7 @@ export class EngineSound {
     const t = c.currentTime, f = (sim.rpm / 60) * sim.spec.sound.pulses;
     this.master.gain.setTargetAtTime(muted ? 0 : 0.62 * this.volume, t, 0.06);
     for (const { o, k } of this.osc) o.frequency.setTargetAtTime(f * k, t, 0.025);
-    this.tone.frequency.setTargetAtTime(260 + (sim.throttle * 1500 + (sim.rpm / sim.spec.engine.redline) * 1040) * sim.spec.sound.bright, t, 0.05);
+    this.tone.frequency.setTargetAtTime(260 + (sim.throttle * 1500 + (sim.rpm / sim.spec.phys.engine.redline) * 1040) * sim.spec.sound.bright, t, 0.05);
     this.engine.gain.setTargetAtTime(0.15 + sim.throttle * 0.17, t, 0.05);
     let soft = 0, rough = 0;
     sim.surface.forEach((w, i) => {

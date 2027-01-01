@@ -19,11 +19,15 @@ export class Transmission {
   hold = 0;
   /** Binário que passa na embraiagem (Nm). */
   clutch = 0;
-  constructor(private p: CarPhys) {}
+  /** Relação atual do variador. */
+  vario: number;
+  constructor(private p: CarPhys) {
+    this.vario = p.gearbox.cvt?.[0] ?? 1;
+  }
 
   ratio(g = this.gear) {
     const b = this.p.gearbox;
-    return (g < 0 ? -b.reverse : b.gears[g]) * b.final;
+    return (g < 0 ? -b.reverse : b.cvt ? this.vario : b.gears[g]) * b.final;
   }
 
   change(to: number) {
@@ -37,9 +41,17 @@ export class Transmission {
   }
 
   /** Caixa automática: escolhe pela velocidade do carro, não pela roda a patinar. */
-  auto(v: number, slip: number, throttle: number, r: number) {
+  auto(v: number, slip: number, throttle: number, r: number, dt: number) {
+    const b = this.p.gearbox, e = this.p.engine;
+    if (b.cvt) {
+      // as polias procuram a rotação que o gás pede: muito gás, motor no regime de potência
+      const aim = (e.idle * 2.4 + (e.redline * 0.93 - e.idle * 2.4) * throttle ** 0.6) / (60 / (2 * Math.PI));
+      const want = clamp((aim * r) / (Math.max(Math.abs(v), 0.5) * b.final), b.cvt[1], b.cvt[0]);
+      this.vario += clamp(want - this.vario, -2.6 * dt, 3.4 * dt);
+      return;
+    }
     if (this.gear < 0 || this.shift > 0 || this.hold > 0) return;
-    const red = this.p.engine.redline, base = Math.abs(v) + Math.max(0, slip) * 0.35;
+    const red = e.redline, base = Math.abs(v) + Math.max(0, slip) * 0.35;
     const rpm = (g: number) => (base / r) * this.ratio(g) * (60 / (2 * Math.PI));
     if (this.gear < this.p.gearbox.gears.length - 1 && rpm(this.gear) > red * (0.72 + 0.22 * throttle)) this.change(this.gear + 1);
     else if (this.gear > 0 && rpm(this.gear - 1) < red * (0.52 + 0.28 * throttle)) this.change(this.gear - 1);
@@ -50,20 +62,25 @@ export class Transmission {
     this.hold = Math.max(0, this.hold - dt);
   }
 
+  /** Motor, embraiagem e caixa até ao veio de saída, que roda a `out` com inércia `Iout`. Devolve o binário à saída. */
+  couple(eng: Engine, out: number, Iout: number, throttle: number, power: number, declutch: boolean, dt: number) {
+    const p = this.p, b = p.gearbox, G = this.ratio(), Ie = p.engine.inertia, gearW = out * G;
+    const tq = eng.torque(this.shift > 0 ? Math.min(throttle, 0.15) : throttle, power);
+    // centrífuga: solta ao ralenti, agarra com rotação ou com o veículo em andamento
+    const rpm = Math.max(eng.rpm, (gearW * 60) / (2 * Math.PI));
+    const [lo, hi] = b.bite ?? [1.02, 2.3], grab = this.shift > 0 || declutch ? 0 : smoothstep(p.engine.idle * lo, p.engine.idle * hi, rpm);
+    const K = 0.09 * b.clutch, most = b.clutch * grab, diff = eng.w + (tq / Ie) * dt - gearW;
+    // implícito: a embraiagem é muito mais rígida do que o passo permitiria
+    const c = (this.clutch = clamp((K * diff) / (1 + K * dt * (1 / Ie + (G * G) / Iout)), -most, most));
+    eng.w = Math.max(0, eng.w + ((tq - c) / Ie) * dt);
+    return c * G * (c * G * gearW * Math.sign(G) >= 0 ? b.efficiency : 1 / b.efficiency);
+  }
+
   /** Um subpasso: acopla motor e rodas (FE, FD, TE, TD) e escreve o binário de cada uma em `drive`. */
   solve(eng: Engine, wheels: Driven[], throttle: number, power: number, declutch: boolean, dt: number) {
-    const p = this.p, b = p.gearbox, d = p.diff, G = this.ratio(), Iw = p.tyre.inertia, Ie = p.engine.inertia;
+    const d = this.p.diff, Iw = this.p.tyre.inertia;
     const fMean = (wheels[0].omega + wheels[1].omega) / 2, rMean = (wheels[2].omega + wheels[3].omega) / 2;
-    const gearW = (fMean * d.frontShare + rMean * (1 - d.frontShare)) * G;
-    const tq = eng.torque(this.shift > 0 ? Math.min(throttle, 0.15) : throttle, power);
-    // centrífuga: solta ao ralenti, agarra com rotação ou com o carro em andamento
-    const rpm = Math.max(eng.rpm, (gearW * 60) / (2 * Math.PI));
-    const grab = this.shift > 0 || declutch ? 0 : smoothstep(p.engine.idle * 1.02, p.engine.idle * 2.3, rpm);
-    const K = 90, most = b.clutch * grab, diff = eng.w + (tq / Ie) * dt - gearW;
-    // implícito: a embraiagem é muito mais rígida do que o passo permitiria
-    const c = (this.clutch = clamp((K * diff) / (1 + K * dt * (1 / Ie + (G * G) / (4 * Iw))), -most, most));
-    eng.w = Math.max(0, eng.w + ((tq - c) / Ie) * dt);
-    const T = c * G * (c * G * gearW * Math.sign(G) >= 0 ? b.efficiency : 1 / b.efficiency);
+    const T = this.couple(eng, fMean * d.frontShare + rMean * (1 - d.frontShare), 4 * Iw, throttle, power, declutch, dt);
     const lc = lock(fMean, rMean, T, d.centre, Iw * 2, dt), tf = T * d.frontShare - lc, tr = T * (1 - d.frontShare) + lc;
     const lf = lock(wheels[0].omega, wheels[1].omega, tf, d.front, Iw, dt), lr = lock(wheels[2].omega, wheels[3].omega, tr, d.rear, Iw, dt);
     wheels[0].drive = tf / 2 - lf;

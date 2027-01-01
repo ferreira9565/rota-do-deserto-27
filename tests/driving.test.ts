@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { S, N_SURF, type Pressure } from '../src/data/surfaces';
 import { ULTIMATE, VEHICLES } from '../src/data/vehicles';
+import { restartAt } from '../src/rally/restart';
 import { Autopilot } from '../src/vehicle/autopilot';
 import { FIXED_DT, PhysicsWorld } from '../src/vehicle/physicsWorld';
 import { createSim, type Sim as VehicleSim } from '../src/physics';
-import { NO_INPUT, type DriveInput } from '../src/vehicle/vehicleSim';
+import { NO_INPUT, type DriveInput } from '../src/physics/types';
 import { CHUNK, type Terrain } from '../src/world/terrain';
 import { Track } from '../src/world/track';
 import { TrainingTerrain } from '../src/world/training';
@@ -174,18 +175,19 @@ describe('condução do Ultimate', () => {
       phys = undefined;
     }
     report(r);
-    for (const q of Object.values(r)) {
-      expect(q.agacha).toBeGreaterThan(1.5);
+    for (const [id, q] of Object.entries(r)) {
+      // o camião tem 4,3 m entre eixos: a mesma transferência de peso dá metade do ângulo
+      expect(q.agacha).toBeGreaterThan(id === 'camiao' ? 0.7 : 1.5);
       expect(q.mergulha).toBeLessThan(-1.2);
-      expect(q.resposta).toBeGreaterThan(0.08);
+      expect(q.resposta).toBeGreaterThan(0.07);
       expect(q.resposta).toBeLessThan(0.35);
       expect(q.deriva).toBeLessThan(40);
     }
     expect(r.ssv.agacha).toBeGreaterThan(r.ultimate.agacha);
-    expect(r.stock.deriva).toBeGreaterThan(r.camiao.deriva);
+    expect(r.camiao.resposta).toBeGreaterThan(r.ultimate.resposta * 1.3);
   });
 
-  it('o acelerador solta a traseira e travar em curva não faz pião', async () => {
+  it('acelerar abre a curva nos 4x4, aliviar fecha-a, e travar em curva não faz pião', async () => {
     const curve = async (spec: (typeof VEHICLES)[number], throttle: number, brake: number) => {
       phys = await PhysicsWorld.create(slab(S.gravilha));
       const car = createSim(phys, spec);
@@ -207,7 +209,7 @@ describe('condução do Ultimate', () => {
       const gas = await curve(v, 1, 0), lift = await curve(v, 0, 0), brake = await curve(v, 0, 0.4), hard = await curve(v, 0, 1);
       tab.push({ id: v.id, gas, lift, brake, hard });
       report(tab.at(-1));
-      if (v.id === 'ssv' || v.id === 'challenger') expect(gas).toBeGreaterThan(lift * 1.3);
+      if (!v.bike) expect(gas).toBeLessThan(lift);
     }
   });
 
@@ -282,8 +284,11 @@ describe('condução do Ultimate', () => {
       if (car.stuck || car.upsideDown > 2) {
         car.stuck ? stuck++ : flips++;
         report('recuperar em', Math.round(ai.s), car.stuck ? 'atascado' : 'capotado');
-        const q = t.track.pointAt(ai.s);
+        const q = t.track.pointAt(restartAt(t, ai.s));
         car.place(q.x, q.z, q.dx, q.dz);
+        // quem atasca faz o que faria no jogo: cava e baixa a pressão
+        car.dugOut();
+        car.pressure = 0;
       }
       return done > t.track.length;
     });

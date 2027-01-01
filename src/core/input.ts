@@ -1,4 +1,4 @@
-import type { DriveInput } from '../vehicle/vehicleSim';
+import type { DriveInput } from '../physics/types';
 import { clamp } from './math';
 
 export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice' | 'telemetry' | 'gearUp' | 'gearDown';

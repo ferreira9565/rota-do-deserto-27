@@ -4,7 +4,7 @@ import { NO_AIDS } from '../src/physics/aids';
 import { FixedClock, STEP } from '../src/physics/clock';
 import { Ruts } from '../src/physics/ruts';
 import { gripCurve } from '../src/physics/tyre';
-import { NO_INPUT } from '../src/vehicle/vehicleSim';
+import { NO_INPUT } from '../src/physics/types';
 import { accelerate, bench, braking, circle } from './bench';
 
 const open: { dispose(): void }[] = [];

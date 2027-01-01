@@ -24,10 +24,13 @@ import type { Repair } from '../vehicle/damage';
 import { PhysicsWorld } from '../vehicle/physicsWorld';
 import { PLAYER_LIVERY, type VehicleView } from '../vehicle/vehicleModel';
 import { makeModel } from '../vehicle/models';
-import { CarSim, createSim, type Sim } from '../physics';
+import { CarSim, createSim, type BikeSim, type Sim } from '../physics';
+import { gearLabel } from '../physics/sim';
+import { restartAt } from '../rally/restart';
+import { feel } from '../core/feel';
 import type { Aids } from '../physics/aids';
 import { FixedClock, STEP } from '../physics/clock';
-import { NO_INPUT, type DriveInput } from '../vehicle/vehicleSim';
+import { NO_INPUT, type DriveInput } from '../physics/types';
 import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
 import { Scatter } from '../world/scatter';
@@ -95,6 +98,9 @@ export class Session {
   private stormWarned = false;
   /** Queda de mota: segundos até o piloto voltar a montar. */
   private fallen = 0;
+  /** Segundos a escorregar depois de cair. */
+  private down = 0;
+  private sinceFall = 99;
   private halted = 0;
   private readonly sky: Sky;
   private readonly scatter: Scatter;
@@ -291,7 +297,7 @@ export class Session {
     if (this.countdown > 0 || this.fallen > 0) return;
     this.dig.close();
     this.cancelRepair();
-    const p = this.o.terrain.track.pointAt(this.lastS);
+    const p = this.o.terrain.track.pointAt(restartAt(this.o.terrain, this.lastS));
     this.sim.place(p.x, p.z, p.dx, p.dz);
     this.pose(1);
     this.rig.snap(this.model.root);
@@ -341,7 +347,7 @@ export class Session {
   private assist(dt: number) {
     const { sim } = this;
     if (this.dig.active) return this.dig.hit();
-    if (this.countdown > 0 || this.repair || this.fallen > 0) return;
+    if (this.countdown > 0 || this.repair || this.fallen > 0 || this.down > 0) return;
     this.halted = sim.speed < 1 || this.near.dist > 60 ? this.halted + dt : 0;
     if (this.halted > 6) {
       this.halted = 0;
@@ -351,8 +357,13 @@ export class Session {
 
   /** Queda da mota: perde-se tempo e a máquina sofre. */
   private fall() {
-    const { sim } = this, c = sim.curr, a = (sim.heading * Math.PI) / 180, k = this.stage ? 0.07 * this.o.level.damage : 0;
-    sim.place(c.x, c.z, Math.sin(a), -Math.cos(a));
+    const { sim } = this, c = sim.curr, a = (sim.heading * Math.PI) / 180, k = this.stage ? 0.04 * this.o.level.damage : 0;
+    // quem volta a cair logo a seguir leva a mota para a pista
+    if (this.sinceFall < 8) {
+      const p = this.o.terrain.track.pointAt(restartAt(this.o.terrain, this.lastS));
+      sim.place(p.x, p.z, p.dx, p.dz);
+    } else sim.place(c.x, c.z, Math.sin(a), -Math.cos(a));
+    this.sinceFall = 0;
     sim.damage.parts.direcao = Math.min(1, sim.damage.parts.direcao + k);
     sim.damage.parts.suspensao = Math.min(1, sim.damage.parts.suspensao + k);
     this.fallen = 7;
@@ -462,6 +473,7 @@ export class Session {
       }
     }
     this.fallen = Math.max(0, this.fallen - dt);
+    if (this.fallen === 0) this.sinceFall += dt;
     const blocked = this.fallen > 0 || this.countdown > 0 || this.dig.active || !!this.repair;
     // lido a cada passo da física: o resultado não depende da taxa de fotogramas
     const read = (): DriveInput => blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? (this.mustStop ? { ...NO_INPUT, brake: this.sim.speed > 0.8 ? 1 : 0, handbrake: this.sim.speed <= 0.8 } : this.auto.drive()) : this.input.read(STEP);
@@ -538,13 +550,8 @@ export class Session {
       for (let i = 0; i < Math.min(hit, 12) * 2; i++)
         this.dust.emit(p.x + (r() - 0.5) * 3, p.y - 0.2, p.z + (r() - 0.5) * 4, (r() - 0.5) * 6, 1 + r() * 2, (r() - 0.5) * 6, 2.4, 1.6, 0.35, this.dustCol);
     }
-    let buzz = 0, slide = 0;
-    for (const w of sim.wheels)
-      if (w.grounded) {
-        buzz += (SURFACES[sim.mainSurface].rough * Math.min(Math.abs(w.vLong), 30)) / 4;
-        slide += Math.min(1, (Math.abs(w.slip) + Math.abs(w.vLat)) / 10) / 4;
-      }
-    this.input.rumble(Math.min(1, hit / 7) + buzz * 0.25, buzz * 0.5 + slide * 0.35);
+    const [grave, fino] = feel(sim);
+    this.input.rumble(Math.min(1, hit / 7) + grave, fino);
     if (hit > 5 && !this.stage) hud.say(hit > 8 ? 'Aterragem violenta: numa etapa partias a suspensão' : 'Aterragem dura', 2.4, hit > 8);
     if (sim.stuck && !this.dig.active && !this.digHinted) {
       this.dig.open();
@@ -552,7 +559,9 @@ export class Session {
     }
     if (!sim.stuck) this.digHinted = false;
     if (this.o.spec.bike) {
-      if (this.fallen <= 0 && (hit > 8.5 || sim.upsideDown > 0.5)) this.fall();
+      // a mota escorrega até parar; só depois o piloto a levanta
+      this.down = (sim as BikeSim).fallen ? this.down + dt : 0;
+      if (this.fallen <= 0 && this.down > 0.5 && (sim.speed < 1.2 || this.down > 2.5)) this.fall();
     } else if (sim.upsideDown > 1.5) hud.say('Capotaste. Recupera com R ou com o botão', 1, true);
     this.emitDust(dt);
     this.updateRivals(dt);
@@ -603,7 +612,7 @@ export class Session {
         hud.arrow(d < this.o.level.arrow ? angleDiff(bearing(w.x - sim.curr.x, w.z - sim.curr.z), sim.heading) : null, d, this.run.next + 1);
         if (this.road!.draw(this.run.state)) this.roadTex!.needsUpdate = true;
       }
-      model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, sim.gear < 0 ? 'R' : String(sim.gear + 1));
+      model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, gearLabel(sim));
     }
     this.telemetry?.update(dt);
     this.sound.update(sim, state !== 'drive', this.storm);

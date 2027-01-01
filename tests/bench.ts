@@ -1,16 +1,16 @@
 import { NO_AIDS, type Aids } from '../src/physics/aids';
-import { CarSim } from '../src/physics';
+import { CarSim, createSim } from '../src/physics';
 import { STEP } from '../src/physics/clock';
-import { ULTIMATE } from '../src/data/vehicles';
+import { ULTIMATE, type VehicleSpec } from '../src/data/vehicles';
 import { PhysicsWorld } from '../src/vehicle/physicsWorld';
-import { NO_INPUT, type DriveInput } from '../src/vehicle/vehicleSim';
+import { NO_INPUT, type DriveInput } from '../src/physics/types';
 import { CIRCLE, STATIONS, TestTrack, type StationId } from '../src/world/testTrack';
 
-/** Banco de ensaio: um Ultimate na pista de testes. */
-export async function bench(at: StationId, aids: Partial<Aids> = {}) {
+/** Banco de ensaio: um veículo na pista de testes; por omissão, o Ultimate. */
+export async function bench(at: StationId, aids: Partial<Aids> = {}, spec: VehicleSpec = ULTIMATE) {
   const phys = await PhysicsWorld.create(new TestTrack());
-  const car = new CarSim(phys, ULTIMATE), s = STATIONS[at];
-  Object.assign(car.aids, NO_AIDS, { auto: true }, aids);
+  const car = createSim(phys, spec) as CarSim, s = STATIONS[at];
+  if (car.aids) Object.assign(car.aids, NO_AIDS, { auto: true }, aids);
   car.place(s.x, s.z, s.dx, s.dz);
   const tick = (i: DriveInput) => {
     phys.update(car.curr.x, car.curr.z);
@@ -28,19 +28,19 @@ export async function bench(at: StationId, aids: Partial<Aids> = {}) {
   return { car, phys, tick, run };
 }
 
-export async function accelerate(aids: Partial<Aids> = { tc: true }) {
-  const b = await bench('reta', aids);
+export async function accelerate(aids: Partial<Aids> = { tc: true }, spec?: VehicleSpec) {
+  const b = await bench('reta', aids, spec);
   b.run(2, () => ({ brake: 1 }));
   return { ...b, t: b.run(20, () => ({ throttle: 1 }), () => b.car.forwardSpeed * 3.6 >= 100) };
 }
-export async function braking(aids: Partial<Aids> = { tc: true, abs: true }) {
-  const b = await accelerate(aids), z = b.car.curr.z;
+export async function braking(aids: Partial<Aids> = { tc: true, abs: true }, spec?: VehicleSpec) {
+  const b = await accelerate(aids, spec), z = b.car.curr.z;
   b.run(15, () => ({ brake: 1 }), () => b.car.forwardSpeed < 0.3);
   return { ...b, d: z - b.car.curr.z };
 }
 /** Sobe a velocidade devagar num círculo de 50 m; devolve a maior (km/h) mantida dentro de 2 m do raio. */
-export async function circle(aids: Partial<Aids> = {}) {
-  const b = await bench('circulo', aids), { car } = b;
+export async function circle(aids: Partial<Aids> = {}, spec?: VehicleSpec) {
+  const b = await bench('circulo', aids, spec), { car } = b;
   let best = 0, ok = 0, int = 0;
   b.run(90, (t) => {
     const p = car.curr, rx = p.x - CIRCLE.x, rz = p.z - CIRCLE.z, r = Math.hypot(rx, rz), want = 8 + t * 0.17;

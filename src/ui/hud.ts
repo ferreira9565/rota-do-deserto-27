@@ -1,7 +1,7 @@
 import { PRESSURES, S, SURFACES } from '../data/surfaces';
 import { drawCompass } from './compass';
 import type { Damage } from '../vehicle/damage';
-import type { Sim } from '../physics/sim';
+import { gearLabel, type Sim } from '../physics/sim';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -95,7 +95,7 @@ export class Hud {
       this.until = 0;
     }
     this.set('p-vel', String(Math.round(Math.abs(sim.forwardSpeed) * 3.6)));
-    this.set('p-mud', sim.gear < 0 ? 'R' : String(sim.gear + 1));
+    this.set('p-mud', gearLabel(sim));
     this.set('p-cap', String(Math.round(sim.heading) % 360).padStart(3, '0') + '°');
     drawCompass(sim.heading);
     this.set('v-tempo', formatTime(time));

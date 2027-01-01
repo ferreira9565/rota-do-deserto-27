@@ -20,6 +20,8 @@ export class Damage {
   severity = 1;
   /** Robustez do veículo. */
   tough = 1;
+  /** Duas rodas: só contam os pneus 0 e 2. */
+  bike = false;
   readonly parts: Record<Part, number> = { suspensao: 0, motor: 0, direcao: 0 };
   /** Saúde de cada pneu, 1 a 0; a zero está furado. */
   readonly tyres = [1, 1, 1, 1];
@@ -101,14 +103,15 @@ export class Damage {
   step(dt: number, wheels: WheelLoad[], nominal: number, pressure: Pressure, rpmFrac: number, throttle: number, speed: number) {
     if (!this.enabled) return;
     let slip = 0;
-    wheels.forEach((w, i) => {
-      slip += Math.max(0, w.slip) / 4;
+    wheels.forEach((w, k) => {
+      const i = this.bike ? k * 2 : k;
+      slip += Math.max(0, w.slip) / wheels.length;
       if (!w.grounded || this.isFlat(i)) return;
       const hard = w.w[S.pedra] + w.w[S.gravilha] * 0.07;
       const v = Math.abs(w.vLong), over = clamp(w.load / nominal - 1.4, 0, 2.5);
       const rate = 0.17 * hard * PUNCTURE[pressure] * (Math.max(0, v - 13) * 0.0022 + over * v * 0.0035 + (Math.abs(w.vLat) + Math.abs(w.slip)) * 0.0035);
       this.tyres[i] = Math.max(0, this.tyres[i] - rate * this.wear[i] * this.severity * dt);
-      if (this.isFlat(i)) this.events.push(`Furo: ${['dianteira esquerda', 'dianteira direita', 'traseira esquerda', 'traseira direita'][i]}`);
+      if (this.isFlat(i)) this.events.push(this.bike ? `Furo: roda ${i ? 'de trás' : 'da frente'}` : `Furo: ${['dianteira esquerda', 'dianteira direita', 'traseira esquerda', 'traseira direita'][i]}`);
     });
     const goal = 72 + 52 * rpmFrac * rpmFrac * throttle + slip * 3.2 - Math.min(speed, 35) * 0.34;
     this.temp += ((goal - this.temp) / 16) * dt;

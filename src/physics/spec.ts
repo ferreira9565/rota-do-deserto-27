@@ -5,6 +5,8 @@ export interface CarPhys {
   inertia: [number, number, number];
   /** Centro de massa face aos cubos, com depósito meio. */
   com: [number, number];
+  /** Centro do depósito (altura, comprimento); por omissão, atrás e em baixo. */
+  tank?: [number, number];
   tyre: {
     /** Massa não suspensa por roda e inércia de rotação. */
     hubMass: number;
@@ -41,10 +43,25 @@ export interface CarPhys {
     /** Travão-motor: parte fixa (Nm) e por rad/s. */
     drag: [number, number];
   };
-  gearbox: { gears: number[]; reverse: number; final: number; efficiency: number; shiftTime: number; clutch: number };
+  /** `cvt`: variador contínuo entre a relação mais curta e a mais longa, no lugar das velocidades. */
+  /* `bite`: rotação a que a embraiagem começa e acaba de agarrar, em ralentis. */
+  gearbox: { bite?: [number, number]; cvt?: [number, number]; gears: number[]; reverse: number; final: number; efficiency: number; shiftTime: number; clutch: number };
   /** Autoblocantes: pré-carga (Nm), parte do binário que bloqueia, e binário dianteiro do central. */
   diff: { front: [number, number]; rear: [number, number]; centre: [number, number]; frontShare: number };
   brakes: { torque: number; frontShare: number; hand: number };
+  /** Só motas: o piloto é uma massa que se mexe e que equilibra com o guiador. */
+  rider?: {
+    mass: number;
+    /** Altura do corpo face aos cubos e quanto se desloca de lado e ao comprido (m). */
+    height: number;
+    side: number;
+    along: number;
+    /** Força máxima de cada perna no chão (N) e distância dos pés ao eixo (m). */
+    leg: number;
+    stance: number;
+    /** Inclinação a que a mota já não volta (rad). */
+    lost: number;
+  };
   steer: { lock: number; rate: number };
   /** Coeficiente de arrasto vezes área (m²). */
   dragArea: number;

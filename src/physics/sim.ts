@@ -2,7 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
 import type { Damage } from '../vehicle/damage';
-import type { DriveInput, Pose, Wheel } from '../vehicle/vehicleSim';
+import type { DriveInput, Pose, Wheel } from './types';
 
 /** O que o resto do jogo vê de um veículo simulado. */
 export interface Sim {
@@ -34,3 +34,6 @@ export interface Sim {
   step(input: DriveInput): void;
   afterStep(): void;
 }
+
+/** Mudança para mostrar ao piloto: R, D no variador, ou o número. */
+export const gearLabel = (s: Sim) => (s.gear < 0 ? 'R' : s.spec.phys.gearbox.cvt ? 'D' : String(s.gear + 1));

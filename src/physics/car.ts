@@ -5,7 +5,7 @@ import { N_SURF, PRESSURES, S, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
 import { Damage } from '../vehicle/damage';
 import { FIXED_DT, type PhysicsWorld } from '../vehicle/physicsWorld';
-import { Wheel, type DriveInput, type Pose } from '../vehicle/vehicleSim';
+import { Wheel, type DriveInput, type Pose } from './types';
 import { AidControl, ALL_AIDS, type Aids } from './aids';
 import { Contact } from './contact';
 import { Engine } from './engine';
@@ -17,7 +17,7 @@ import { Steering } from './steering';
 import { Corner } from './suspension';
 import { Transmission } from './transmission';
 import { tyreStep } from './tyre';
-import { cross, dot, mad, onPlane, rotate, v3, type V3 } from './vec';
+import { cross, dot, mad, onPlane, rotate, v3, type Q4, type V3 } from './vec';
 
 /** Subpassos das peças rápidas (cubos, rodas, embraiagem) dentro de cada passo de 120 Hz. */
 const SUB = 4;
@@ -37,9 +37,16 @@ export class CarWheel extends Wheel {
   kp = 0.15;
   /** Energia absorvida pelo batente na pancada em curso (J). */
   stopJ = 0;
+  /** Inclinação que o pneu sente (rad): só as motas. */
+  camber = 0;
+  /** Posição na lista de pneus do estado mecânico. */
+  id = 0;
   readonly patch = makePatch();
   readonly touch = new Contact();
 }
+
+/** Estado do chassis no início do passo, em eixos do mundo. `side` e `yaw`: velocidade para a direita e guinada. */
+export interface Motion { lin: V3; ang: V3; up: V3; fwd: V3; right: V3; com: V3; pos: V3; q: Q4; vf: number; side: number; yaw: number }
 
 /** Cópia do que se pode afinar ao vivo no painel de telemetria. */
 const clone = (p: CarPhys): CarPhys => JSON.parse(JSON.stringify(p));
@@ -47,7 +54,10 @@ const clone = (p: CarPhys): CarPhys => JSON.parse(JSON.stringify(p));
 /** Carro de quatro rodas: junta pneus, suspensão, transmissão e areia sobre um corpo Rapier. */
 export class CarSim implements Sim {
   readonly body: RAPIER.RigidBody;
+  /** Sempre quatro para quem lê de fora; numa mota, as da frente e as de trás são a mesma. */
   readonly wheels: CarWheel[];
+  /** As rodas que existem mesmo. */
+  readonly real: CarWheel[];
   readonly prev: Pose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   readonly curr: Pose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
   forwardSpeed = 0;
@@ -63,7 +73,6 @@ export class CarSim implements Sim {
   /** Combustível a bordo (kg). */
   fuel: number;
   aids: Aids = { ...ALL_AIDS };
-  readonly lean = 0;
   readonly damage = new Damage();
   readonly surface = new Float32Array(N_SURF);
   readonly p: CarPhys;
@@ -73,24 +82,25 @@ export class CarSim implements Sim {
   readonly corner: Corner;
   readonly aid = new AidControl();
   readonly ruts: Ruts;
-  private impact = 0;
+  protected impact = 0;
   private stuckTime = 0;
   private lastLin: V3 | null = null;
-  private reversing = false;
+  protected reversing = false;
   private brakeUp = false;
   private massT = 0;
-  private readonly hard: number;
+  protected readonly hard: number;
   private readonly bumps = new Noise2(77);
 
-  constructor(private readonly phys: PhysicsWorld, readonly spec: VehicleSpec) {
-    const p = (this.p = clone(spec.phys!)), t = spec.halfTrack;
+  constructor(protected readonly phys: PhysicsWorld, readonly spec: VehicleSpec) {
+    const p = (this.p = clone(spec.phys)), t = spec.halfTrack;
     this.damage.tough = spec.tough;
+    this.damage.bike = !!spec.bike;
     this.fuel = p.mass.fuel;
     this.ruts = phys.ruts;
     this.engine = new Engine(p.engine);
     this.box = new Transmission(p);
     this.steering = new Steering(p.steer, spec.rearZ - spec.frontZ);
-    this.corner = new Corner(p.suspension, this.sprung / 4);
+    this.corner = new Corner(p.suspension, this.sprung / (spec.bike ? 2 : 4));
     this.hard = this.corner.rest;
     this.body = phys.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setCanSleep(false).setCcdEnabled(true).setLinearDamping(0).setAngularDamping(0));
     const { front: f, rear: r, half: hw, floor, waist, top } = spec.body, L = r - f, pts: number[] = [];
@@ -101,17 +111,27 @@ export class CarSim implements Sim {
     }
     phys.world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(pts))!.setDensity(0).setFriction(0.45).setRestitution(0.02), this.body);
     this.setMass();
-    const wheel = (x: number, z: number, front: boolean) => new CarWheel(x, z, front, p.suspension.travel);
-    this.wheels = [wheel(-t, spec.frontZ, true), wheel(t, spec.frontZ, true), wheel(-t, spec.rearZ, false), wheel(t, spec.rearZ, false)];
+    const wheel = (x: number, z: number, front: boolean) => new CarWheel(x, z, front, p.suspension.travel), F = spec.frontZ, B = spec.rearZ;
+    if (spec.bike) {
+      const [f, b] = (this.real = [wheel(0, F, true), wheel(0, B, false)]);
+      this.wheels = [f, f, b, b];
+      b.id = 2;
+    } else {
+      this.wheels = this.real = [wheel(-t, F, true), wheel(t, F, true), wheel(-t, B, false), wheel(t, B, false)];
+      this.wheels.forEach((w, i) => (w.id = i));
+    }
   }
 
+  get lean() {
+    return 0;
+  }
   /** Massa total em ordem de marcha, com o combustível que resta. */
   get mass() {
     const m = this.p.mass;
     return m.dry + m.crew + m.spares + this.fuel;
   }
   private get sprung() {
-    return this.mass - 4 * this.p.tyre.hubMass;
+    return this.mass - (this.spec.bike ? 2 : 4) * this.p.tyre.hubMass;
   }
   get rpm() {
     return this.engine.rpm;
@@ -127,16 +147,16 @@ export class CarSim implements Sim {
   }
 
   /** O depósito fica atrás e em baixo: ao esvaziar, o carro fica mais leve e o peso avança. */
-  private setMass() {
+  protected setMass(dx = 0, dz = 0) {
     const p = this.p, m = this.mass, k = m / (m - this.fuel + p.mass.fuel / 2), half = this.fuel - p.mass.fuel / 2;
-    const y = (p.com[0] * (m - half) + 0.05 * half) / m, z = (p.com[1] * (m - half) + 0.75 * half) / m;
-    this.body.setAdditionalMassProperties(m, v3(0, y, z), v3(p.inertia[0] * k, p.inertia[1] * k, p.inertia[2] * k), { x: 0, y: 0, z: 0, w: 1 }, true);
+    const [ty, tz] = p.tank ?? [0.05, 0.75], y = (p.com[0] * (m - half) + ty * half) / m, z = (p.com[1] * (m - half) + tz * half) / m;
+    this.body.setAdditionalMassProperties(m, v3(dx, y, z + dz), v3(p.inertia[0] * k, p.inertia[1] * k, p.inertia[2] * k), { x: 0, y: 0, z: 0, w: 1 }, true);
   }
 
   /** Reaplica massas e molas depois de mexer em `p`. */
   retune() {
     this.setMass();
-    this.corner.tune((this.p.mass.dry + this.p.mass.crew + this.p.mass.spares + this.p.mass.fuel) / 4 - this.p.tyre.hubMass);
+    this.corner.tune((this.p.mass.dry + this.p.mass.crew + this.p.mass.spares + this.p.mass.fuel) / this.real.length - this.p.tyre.hubMass);
   }
 
   place(x: number, z: number, dx: number, dz: number) {
@@ -147,7 +167,7 @@ export class CarSim implements Sim {
     dz /= l;
     const at = (a: number, b: number) => t.height(x + dx * a - dz * b, z + dz * a + dx * b);
     const front = at(1.5, 0), back = at(-1.5, 0), left = at(0, -1), right = at(0, 1);
-    const pitch = Math.atan2(front - back, 3), roll = Math.atan2(right - left, 2), yaw = Math.atan2(-dx, -dz);
+    const pitch = Math.atan2(front - back, 3), roll = this.spec.bike ? 0 : Math.atan2(right - left, 2), yaw = Math.atan2(-dx, -dz);
     const cy = Math.cos(yaw / 2), sy = Math.sin(yaw / 2), cp = Math.cos(pitch / 2), sp = Math.sin(pitch / 2), cr = Math.cos(roll / 2), sr = Math.sin(roll / 2);
     const a = { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp };
     const b = this.body;
@@ -200,7 +220,7 @@ export class CarSim implements Sim {
   }
 
   /** Pedais e seletor: devolve gás e travão já com o sentido de marcha. */
-  private pedals(input: DriveInput, dt: number): [number, number] {
+  protected pedals(input: DriveInput, dt: number): [number, number] {
     let gas = clamp01(input.throttle), brake = clamp01(input.brake);
     const box = this.box, still = Math.abs(this.forwardSpeed) < 0.6;
     if (this.aids.auto) {
@@ -251,30 +271,28 @@ export class CarSim implements Sim {
     let slipAvg = 0, yawWant = 0;
     for (const w of wheels) slipAvg += w.slip / 4;
     box.tick(dt);
-    if (this.aids.auto) box.auto(vf, slipAvg, gas, r);
-    // direção do eixo da frente, para as rodas se alinharem com o movimento
-    const yaw = dot(ang, up), base = spec.rearZ - spec.frontZ, side = dot(lin, right);
-    const beta = vf > 4 ? Math.atan2(side - yaw * -spec.frontZ, vf) : 0;
-    this.steering.step(clamp(input.steer, -1, 1), Math.abs(vf), beta, dmg.steerLimit, dmg.steerBias, dt);
+    if (this.aids.auto || p.gearbox.cvt) box.auto(vf, slipAvg, gas, r, dt);
+    const yaw = dot(ang, up), base = spec.rearZ - spec.frontZ, side = dot(lin, right), m: Motion = { lin, ang, up, fwd, right, com, pos, q, vf, side, yaw };
+    this.helm(input, m, gas, brake, dt);
     // guinada que o piloto pede, limitada ao que o chão aguenta (>0 = esquerda)
     yawWant = clamp(-(vf * Math.tan(this.steering.angle)) / (base * (1 + vf * vf * 0.004)), -6.5 / Math.max(vf, 4), 6.5 / Math.max(vf, 4));
-    this.aid.step(this.aids, wheels, Math.abs(vf), brake > 0.05, yaw, yawWant, vf > 2 ? Math.atan2(side, vf) : 0, dt);
+    this.aid.step(spec.bike ? { ...this.aids, esc: false } : this.aids, wheels, Math.abs(vf), brake > 0.05, yaw, yawWant, vf > 2 ? Math.atan2(side, vf) : 0, dt);
     const limit = dmg.topSpeed(spec.topSpeed), fuelCut = 1 - smoothstep(limit * 0.985, limit * 1.005, Math.abs(vf));
-    const tq = gas * this.aid.cut * (box.gear < 0 ? 1 - smoothstep(7, 9, -vf) : fuelCut);
+    const tq = gas * this.aid.cut * this.care * (box.gear < 0 ? 1 - smoothstep(7, 9, -vf) : fuelCut);
 
     // --- o que cada roda encontra no chão ---
     this.surface.fill(0);
-    const M = this.mass, nominal = (M * 9.81) / 4, travel = p.suspension.travel, top = this.hard;
+    const M = this.mass, real = this.real, many = real.length, nominal = (M * 9.81) / many, travel = p.suspension.travel, top = this.hard;
     const bar = PRESSURES[this.pressure].bar / 1.6, kt = p.tyre.stiffness * (0.35 + 0.65 * bar);
-    const geo = wheels.map((w, i) => {
+    const geo = real.map((w) => {
       w.steer = w.front ? this.steering.wheel(w.x, spec.halfTrack) : 0;
-      const flat = dmg.isFlat(i), radius = r - (flat ? 0.1 : 0), c = w.touch;
+      const flat = dmg.isFlat(w.id), radius = r - (flat ? r * 0.21 : 0) + this.crown(w), c = w.touch;
       const rough = w.patch.rough;
-      c.probe(this.phys.world, body, pos, q, up, w.x, top, w.z, w.steer, r, spec.wheelWidth, rough, this.bumps, this.ruts, w.patch.soft);
+      c.probe(this.phys.world, body, pos, q, up, w.x, top, w.z, w.steer, r, spec.wheelWidth, rough, this.bumps, this.ruts, w.patch.soft, spec.bike ? fwd : undefined);
       if (c.hit) {
         this.phys.terrain.weights(c.point.x, c.point.z, w.w);
         blend(w.w, this.pressure, this.platesLeft > 0, w.patch);
-        for (let k = 0; k < N_SURF; k++) this.surface[k] += w.w[k] / 4;
+        for (let k = 0; k < N_SURF; k++) this.surface[k] += w.w[k] / many;
       }
       w.soft = w.patch.soft;
       w.dust = w.patch.dust;
@@ -293,18 +311,18 @@ export class CarSim implements Sim {
     const arb = [p.suspension.antiRollF, p.suspension.antiRollR], spring = dmg.spring, damper = dmg.damper, mu = p.tyre.hubMass;
     const brakeT = brake * p.brakes.torque, grip0 = spec.gripMul;
     for (let k = 0; k < SUB; k++) {
-      box.solve(this.engine, wheels, tq, dmg.power, input.handbrake && vf > 1, h);
-      for (let i = 0; i < 4; i++) {
-        const w = wheels[i], g = geo[i], c = w.touch, mate = wheels[i ^ 1];
+      this.turn(tq, input.handbrake && vf > 1, h);
+      for (let i = 0; i < many; i++) {
+        const w = real[i], g = geo[i], c = w.touch, mate = wheels[w.id ^ 1];
         // cubo: entre a mola do pneu e a da suspensão
-        const x = travel - w.len, roll = (mate.len - w.len) * arb[i >> 1];
+        const x = travel - w.len, roll = (mate.len - w.len) * arb[w.id >> 1];
         const stop = this.corner.stop(x, -w.rate), Fs = this.corner.force(x, -w.rate, spring, damper) + stop + (x > 0.005 ? roll : 0);
         let N = 0;
         if (c.hit) {
           for (const d of c.d) {
             if (d === Infinity) continue;
             const pen = w.len + g.radius - (d + g.close * (k * h) + w.sink);
-            if (pen > 0) N += Math.max(0, (Math.min(pen, 0.16) * kt * (g.flat ? 0.5 : 1) + p.tyre.damping * (w.rate - g.close)) / 2);
+            if (pen > 0) N += Math.max(0, (Math.min(pen, r * 0.34) * kt * (g.flat ? 0.5 : 1) + p.tyre.damping * (w.rate - g.close)) / 2);
           }
         }
         // o cubo só sente a mola e o pneu: o peso próprio já está na massa do corpo
@@ -321,11 +339,11 @@ export class CarSim implements Sim {
         g.top = Math.max(g.top, stop);
         // pneu no plano do chão
         const vsx = w.omega * g.radius - w.vLong;
-        tyreStep(w, p.tyre, w.patch, N, nominal, w.vLong, vsx, w.vLat, grip0 * (g.flat ? 0.6 : 1), h);
+        tyreStep(w, p.tyre, w.patch, N, nominal, w.vLong, vsx, w.vLat - Math.abs(w.vLong) * w.camber, grip0 * (g.flat ? 0.6 : 1), h);
         // rotação: motor, chão e travão (o travão nunca inverte o sentido)
-        const I = p.tyre.inertia, was = w.omega, share = (w.front ? p.brakes.frontShare : 1 - p.brakes.frontShare) / 2;
+        const I = p.tyre.inertia, was = w.omega, share = (w.front ? p.brakes.frontShare : 1 - p.brakes.frontShare) / (many / 2);
         let om = was + ((w.drive - w.fx * g.radius) / I) * h;
-        const held = brakeT * share * this.aid.release[i] + this.aid.extra[i] * p.brakes.torque * 0.3 + (input.handbrake && !w.front ? p.brakes.hand : 0) + 6;
+        const held = brakeT * share * this.aid.release[w.id] + this.aid.extra[w.id] * p.brakes.torque * 0.3 + (input.handbrake && !w.front ? p.brakes.hand : 0) + I * 0.86;
         const db = (held / I) * h;
         om = Math.abs(om) <= db ? 0 : om - Math.sign(om) * db;
         w.omega = om;
@@ -341,8 +359,8 @@ export class CarSim implements Sim {
     // --- forças no chassis ---
     const lift = M / this.sprung;
     let grounded = 0;
-    for (let i = 0; i < 4; i++) {
-      const w = wheels[i], g = geo[i], c = w.touch;
+    for (let i = 0; i < many; i++) {
+      const w = real[i], g = geo[i], c = w.touch;
       w.load = g.N;
       w.fx = g.Fx;
       w.fy = g.Fy;
@@ -370,16 +388,19 @@ export class CarSim implements Sim {
         for (const e of [-half, half]) this.ruts.press(c.point.x + g.s.x * e, c.point.z + g.s.z * e, d);
       }
       if (w.stopJ > 0 && g.top === 0) {
-        dmg.bump(i, w.stopJ);
-        if (w.stopJ > 900) this.impact = Math.max(this.impact, Math.sqrt(w.stopJ / 110));
+        // a mesma pancada por quilo estraga o mesmo num carro leve ou num camião
+        const J = (w.stopJ * 600 * many) / M;
+        dmg.bump(w.id, J);
+        if (J > 900) this.impact = Math.max(this.impact, Math.sqrt(J / 110));
         w.stopJ = 0;
       }
     }
     const air = 0.5 * 1.12 * p.dragArea * this.speed;
     body.addForce(v3(-lin.x * air, -lin.y * air, -lin.z * air), true);
+    this.more(m, input, dt);
     this.airTime = grounded ? 0 : this.airTime + dt;
 
-    dmg.step(dt, wheels, nominal, this.pressure, this.rpm / p.engine.redline, this.throttle, this.speed);
+    dmg.step(dt, real, nominal, this.pressure, this.rpm / p.engine.redline, this.throttle, this.speed);
     let sink = 0;
     for (const w of wheels) sink += w.sink / 4;
     const trying = this.throttle > 0.3 && this.speed < 0.8 && sink > 0.13;
@@ -388,6 +409,27 @@ export class CarSim implements Sim {
     if (this.stuck && this.speed > 2) this.stuck = false;
     this.upsideDown = up.y < 0.35 && this.speed < 2 ? this.upsideDown + dt : 0;
   }
+
+  /** Volante: escreve o ângulo das rodas da frente. */
+  protected helm(input: DriveInput, m: Motion, _gas: number, _brake: number, dt: number) {
+    // direção do eixo da frente, para as rodas se alinharem com o movimento
+    const beta = m.vf > 4 ? Math.atan2(m.side - m.yaw * -this.spec.frontZ, m.vf) : 0, d = this.damage;
+    this.steering.step(clamp(input.steer, -1, 1), Math.abs(m.vf), beta, d.steerLimit, d.steerBias, dt);
+  }
+  /** Corte de gás do condutor, além do controlo de tração. */
+  protected get care() {
+    return 1;
+  }
+  /** Quanto o pneu redondo de uma mota inclinada chega mais abaixo. */
+  protected crown(_w: CarWheel) {
+    return 0;
+  }
+  /** Um subpasso da transmissão. */
+  protected turn(tq: number, declutch: boolean, h: number) {
+    this.box.solve(this.engine, this.wheels, tq, this.damage.power, declutch, h);
+  }
+  /** Forças próprias de outros tipos de veículo. */
+  protected more(_m: Motion, _input: DriveInput, _dt: number) {}
 
   afterStep() {
     this.readPose(this.curr);

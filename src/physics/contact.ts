@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Noise2 } from '../core/noise';
 import type { Ruts } from './ruts';
-import { dot, mad, rotate, unit, v3, type Q4, type V3 } from './vec';
+import { cross, dot, mad, rotate, unit, v3, type Q4, type V3 } from './vec';
 
 /** Ângulos das amostras ao longo do pneu e filas à largura: 10 raios por roda. */
 const ANG = [-0.9, -0.42, 0, 0.42, 0.9], ROWS = [-0.36, 0.36], LIFT = 0.55;
@@ -16,7 +16,7 @@ export class Contact {
   readonly normal = v3(0, 1, 0);
   private ray = new RAPIER.Ray(v3(), v3());
 
-  probe(world: RAPIER.World, body: RAPIER.RigidBody, pos: V3, q: Q4, up: V3, x: number, top: number, z: number, steer: number, radius: number, width: number, rough: number, bumps: Noise2, ruts: Ruts, soft: number) {
+  probe(world: RAPIER.World, body: RAPIER.RigidBody, pos: V3, q: Q4, up: V3, x: number, top: number, z: number, steer: number, radius: number, width: number, rough: number, bumps: Noise2, ruts: Ruts, soft: number, heading?: V3) {
     const reach = LIFT + radius + 1.2, ray = this.ray;
     const cs = Math.cos(steer), sn = Math.sin(steer);
     ray.dir = v3(-up.x, -up.y, -up.z);
@@ -53,7 +53,13 @@ export class Contact {
     this.hit = true;
     this.point.x = bx / sum; this.point.y = by / sum; this.point.z = bz / sum;
     const hub = mad(mad(pos, rotate(q, x, top, z), 1), up, -(best - radius));
-    const toHub = unit(v3(hub.x - this.point.x, hub.y - this.point.y, hub.z - this.point.z)), n = unit(v3(nx, ny, nz));
+    const n = unit(v3(nx, ny, nz));
+    let toHub = unit(v3(hub.x - this.point.x, hub.y - this.point.y, hub.z - this.point.z));
+    if (heading) {
+      // roda inclinada: só conta a inclinação para a frente e para trás, a lateral é da mota e não do chão
+      const s = unit(cross(heading, n));
+      toHub = unit(mad(toHub, s, -dot(toHub, s)));
+    }
     const u = unit(mad(n, toHub, 0.6));
     const g = dot(u, up) > 0.25 ? u : up;
     this.normal.x = g.x; this.normal.y = g.y; this.normal.z = g.z;

@@ -15,7 +15,9 @@ describe('todos os veículos acabam', () => {
         const r = await autoRun(new StageTerrain(s), 0.95, true, 1100, v);
         expect(r.fim).toBe(true);
         expect(r.falhados).toBe(0);
-        expect(r.recover).toBeLessThanOrEqual(2);
-        expect(r.tempo).toBeLessThan(s.gen!.ref * 1.45);
+        expect(r.recover + r.digs).toBeLessThanOrEqual(2);
+        // a mota cai de vez em quando, e é suposto; mais ninguém
+        expect(r.falls).toBeLessThanOrEqual(v.bike ? 3 : 0);
+        expect(Math.abs(r.tempo / (s.gen!.ref * v.pace) - 1)).toBeLessThan(0.13);
       }, 60000);
 });
