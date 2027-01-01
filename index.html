@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<title>Rota do Deserto 27</title>
+<meta name="claude:search" content="Jogo 3D de rally-raid no browser, em português. Conduz-se por etapas de deserto com roadbook, waypoints, danos e gestão do tempo total, de Portugal a Marrocos. Mostradores discretos e roadbook em papel sobre dunas e pistas com luz e materiais realistas. Projeto de fãs não oficial.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <script type="module" crossorigin src="./assets/index-BLrKRSF8.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-eQZIk-cY.css">
+</head>
+<body>
+<canvas id="cena"></canvas>
+<div id="baliza" hidden><small>Waypoint</small><b id="bal-d"></b><i id="bal-n"></i><u></u></div>
+<div id="hud" hidden>
+  <div id="prova"><b id="h-titulo">Rota do Deserto 27</b><em id="h-etapa"></em></div>
+  <div id="barra-etapa" aria-hidden="true"><div id="marcas"></div><i id="eu"></i><small id="marcas-n"></small></div>
+  <div id="topo">
+    <div id="rumo"><b id="p-dist">0 m</b>
+      <svg id="bussola" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48"/><g id="rosa"><path d="M50 4 60 24H40Z"/><text x="50" y="44">N</text><path class="risco" d="M50 88v8M4 50h8M88 50h8"/></g><path id="agulha-wp" style="display:none" d="M50 12 70 64 50 54 30 64Z"/></svg>
+      <b id="p-cap">C. 000°</b></div>
+    <canvas id="notas"></canvas>
+    <div id="aviso" role="status"></div>
+  </div>
+  <div id="tempo"><b id="v-tempo">00H 00' 00"</b><small id="v-info"></small><ol id="classif"></ol></div>
+  <div id="grande"></div>
+  <canvas id="roadbook"></canvas>
+  <div id="fundo"><div id="legenda" aria-live="polite"></div><canvas id="painel" role="img" aria-label="Painel do carro"></canvas></div>
+  <span id="zona" hidden></span>
+  <div id="cavar" class="caixa" hidden>
+    <strong>Atascado</strong>
+    <p id="cavar-txt"></p>
+    <div class="barra"><span class="zonab"></span><span class="agulha" id="agulha"></span></div>
+    <div class="pas" id="pas"></div>
+    <button id="cavar-bt" type="button">Cavar</button>
+  </div>
+  <div id="reparar" class="caixa" hidden>
+    <strong id="reparar-txt"></strong>
+    <p>O tempo da especial continua a contar.</p>
+    <div class="barra"><span class="feito" id="reparar-barra"></span></div>
+  </div>
+</div>
+<div id="toque" hidden>
+  <div id="t-topo">
+    <button data-a="pause" aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <button data-a="camera" aria-label="Mudar de câmara"><svg viewBox="0 0 24 24"><path d="M3 7h4l1.6-2h6.8L17 7h4v12H3zm9 2.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6z" fill-rule="evenodd"/></svg></button>
+  </div>
+  <div id="t-sitio">
+    <button data-a="recover" id="t-recuperar" hidden>Recuperar</button>
+    <button data-a="repair" id="t-reparar" hidden>Reparar</button>
+    <span id="t-pneus" hidden><button data-a="pressDown">Pneus −</button><button data-a="pressUp">Pneus +</button></span>
+  </div>
+  <div id="t-volante" aria-label="Volante: desliza o polegar"><svg viewBox="0 0 24 24"><path d="M15.5 4 6 12l9.5 8z"/></svg><i></i><svg viewBox="0 0 24 24"><path d="M8.5 4 18 12l-9.5 8z"/></svg></div>
+  <div id="t-pedais"><button data-t="hand">Travão de mão</button><button data-t="brake">Travão</button><button data-t="gas">Gás</button></div>
+</div>
+<main id="menu"><div id="m-topo"></div><div class="folha" id="folha"><h1>Rota do Deserto 27</h1></div><aside id="m-ficha"></aside><div id="m-faixa" role="group" aria-label="Veículo"></div></main>
+</body>
+</html>
