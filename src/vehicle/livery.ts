@@ -5,7 +5,7 @@ import type { Sim } from '../physics/sim';
 export interface Livery { base: string; accent: string; trim: string; num: number }
 const TEAM: Livery = { base: '#efe5cf', accent: '#d3401d', trim: '#143c46', num: 27 };
 /** Cores da equipa do jogador. O Stock corre com as do carro em que se inspira: verde quase preto e prata. */
-export const playerLivery = (id: VehicleId): Livery => (id === 'stock' ? { base: '#0e3528', accent: '#b9b7ab', trim: '#0a211a', num: 27 } : TEAM);
+export const playerLivery = (id: VehicleId): Livery => (id === 'stock' ? { base: '#08211b', accent: '#b9b7ab', trim: '#061612', num: 27 } : TEAM);
 
 /** O que a sessão pede a qualquer modelo de veículo. */
 export interface VehicleView {

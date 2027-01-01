@@ -106,7 +106,7 @@ Cada classe tem agora o seu modelo, com interior, tripulação e peças que segu
 
 ## O que mudou
 
-- **Stock:** redesenhado a partir de fotografias de um todo-o-terreno de cinco portas dos anos 90. Entrada de ar pequena e descentrada no capô, para-choques da cor do carro com proteção integrada, luzes de canto claras, tejadilho com aba, suplente com capa na porta de trás e jantes pretas. As fotografias não estão no projeto.
+- **Stock:** redesenhado a partir de fotografias de um todo-o-terreno de cinco portas dos anos 90. Entrada de ar pequena e descentrada no capô, para-choques da cor do carro com proteção integrada, luzes de canto claras a dar a volta, farolins altos com grelha, tejadilho com aba, suplente com capa na porta de trás e jantes pretas. As fotografias não estão no projeto.
 - **Camião:** cabina avançada, três tripulantes, lona sobre arcos e eixos rígidos com molas de lâminas que se veem trabalhar.
 - **Challenger e SSV:** chassis tubular, suspensão à vista e guarda-lamas soltos do casco.
 - **Mota:** forqueta e balança com curso. O piloto desloca o corpo, põe-se de pé nos saltos e apoia o pé ao parar.
@@ -117,13 +117,29 @@ Cada classe tem agora o seu modelo, com interior, tripulação e peças que segu
 
 1. **Stock com a silhueta errada.** O habitáculo era alto demais e o para-choques era preto. Desceu 5,5 % e o para-choques passou à cor do carro.
 2. **Mãos fora do volante no SSV e no Stock.** As peças do piloto eram deslocadas duas vezes ao gerar o modelo.
-3. **Navegação fora da vista.** No camião o roadbook ficava à direita do campo de visão, e na mota abaixo dele. O primeiro foi para junto do condutor; na mota, o olhar baixa um pouco.
+3. **Navegação fora da vista.** No camião e no Stock o roadbook saía pela direita do ecrã, e na mota ficava por baixo. Nos dois primeiros foi para junto do condutor. Na mota, o olhar baixa um pouco e os mostradores subiram para não tapar o roadbook.
 4. **Luz de canto do Stock a furar o guarda-lamas**, e chapa com vincos à volta. O guarda-lamas ganhou o recorte certo e uma curva contínua.
 5. **Camião com faróis apagados e sem marcas à frente e atrás.** As óticas estavam dentro da caixa e os decalques não chegavam à chapa.
+
+Também corrigido: pintura com ruído nas chapas planas (divisão por zero no desenho das riscas) e, no menu, um modelo que chegava tarde e aparecia fora do sítio.
+
+## Medidas
+
+Mesma máquina: 4 vCPU Xeon a 2,6 GHz, **sem placa gráfica**. WebGL 2 em software, qualidade alta, 1280 × 720. Não servem para prever imagens por segundo.
+
+| Classe | Triângulos do veículo | Chamadas do veículo | Triângulos da imagem |
+| --- | --- | --- | --- |
+| Stock | 205 mil | 45 | 3,3 milhões |
+| Challenger | 173 mil | 52 | 3,1 milhões |
+| SSV | 150 mil | 51 | 3,1 milhões |
+| Camião | 205 mil | 46 | 3,3 milhões |
+| Mota | 88 mil | 27 | 2,9 milhões |
 
 ## O que ficou aquém ou por verificar
 
 - As imagens por segundo numa placa a sério continuam por medir.
+- O WebGPU foi visto em software com o Stock e a mota, a 640 × 360. Os outros veículos só em WebGL 2.
+- Os modelos montados passam dos 150 mil triângulos do pedido, porque a conta inclui rodas, interior e tripulação. De longe trocam para 24 mil e 5 mil.
 - O Stock lembra o carro das fotografias, mas não é uma réplica: foi modelado a olho, sem medidas da carroçaria.
 - O fato e as botas do piloto são lisos, sem dobras nem costuras.
 - Os vidros não têm vibração, riscos nem reflexos do interior.

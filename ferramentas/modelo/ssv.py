@@ -128,5 +128,5 @@ def decalques():
     for q, s in ((-1,'e'),(1,'d')):
         D = (-q,0,0); decal(['traseira'], 'rota27', (q,-1.05,.60), (.40,.08), D); decal(['porta_' + s], 'marca', (q,.10,.12), (.34,.10), D); decal(['gl_f' + s], 'duna', (q*1.3,1.22,.9), (.26,.08), (-q*.6,0,-.9)); decal(['gl_t' + s], 'xistral', (q*1.3,-1.22,.9), (.26,.08), (-q*.6,0,-.9))
         box('traseira', 'branco', (q*.553,-1.05,.80), (.004,.34,.25), .001); decal(['traseira'], 'numero', (q,-1.05,.80), (.33,.24), D)
-    decal(['capot'], 'numero', (0,1.16,1), (.28,.20), (0,0,-1), (0,-1,0), n=40); decal(['tejadilho'], 'numero', (0,-.16,2), (.50,.34), (0,0,-1), (0,1,0)); decal(['vidro_f'], 'rali', (0,1,.755), (.70,.06), (0,-1,-.4)); decal(['traseira'], 'marca', (0,-2,.60), (.34,.06), (0,1,0))
+    decal(['tejadilho'], 'numero', (0,-.16,2), (.50,.34), (0,0,-1), (0,1,0)); decal(['vidro_f'], 'rali', (0,1,.755), (.70,.06), (0,-1,-.4)); decal(['traseira'], 'marca', (0,-2,.60), (.34,.06), (0,1,0))
 for n in ('mecanica.py', 'cabina.py', 'saida.py'): exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), n)).read())

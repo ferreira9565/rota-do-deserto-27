@@ -3,6 +3,7 @@
 //      node ferramentas/capturas.cjs docs/capturas/<fase> [ponto ...]
 // Variáveis: WEBGPU=1 (em software, com um ecrã simulado), QUALIDADE=0|1|2, TAMANHO=1280x720
 const { chromium } = require('playwright');
+const { ecra, GPU } = require('./ecra.cjs');
 const { mkdirSync, writeFileSync, existsSync, readFileSync } = require('fs');
 const [, , out = 'docs/capturas/teste', ...only] = process.argv;
 // etapa, metro de partida, segundos simulados, câmara (0 perseguição, 1 capô, 2 interior, lado, frente, chao, longe)
@@ -18,7 +19,7 @@ const PONTOS = {
 const gpu = !!process.env.WEBGPU, q = +(process.env.QUALIDADE ?? 2), [W, H] = (process.env.TAMANHO ?? '1280x720').split('x').map(Number);
 mkdirSync(out, { recursive: true });
 (async () => {
-  const b = await chromium.launch({ args: gpu ? ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--disable-gpu-watchdog'] : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const b = await chromium.launch({ args: gpu ? GPU : ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const file = `${out}/medidas.json`, all = existsSync(file) ? JSON.parse(readFileSync(file)) : {};
   for (const n of only.length ? only : Object.keys(PONTOS)) {
     const [etapa, s, seg, cam] = PONTOS[n];
@@ -95,23 +96,3 @@ mkdirSync(out, { recursive: true });
   writeFileSync(file, JSON.stringify({ ...(existsSync(file) ? JSON.parse(readFileSync(file)) : {}), ...all }, null, 1));
   await b.close();
 })();
-
-// ecrã WebGPU simulado: devolve uma textura comum em vez da do visor
-function ecra() {
-  if (!window.GPUCanvasContext) return;
-  const P = GPUCanvasContext.prototype;
-  P.configure = function (c) { this._c = c; window.__gpu = this; };
-  P.unconfigure = () => {};
-  P.getCurrentTexture = function () {
-    const c = this._c, w = this.canvas.width, h = this.canvas.height;
-    if (!this._t || this._t.width !== w || this._t.height !== h) this._t = c.device.createTexture({ size: [w, h], format: c.format, usage: 0x1f & ~0x8 | 0x10, label: 'ecra' });
-    return this._t;
-  };
-  window.__ler = async () => {
-    const t = __gpu._t, d = __gpu._c.device, r = Math.ceil(t.width * 4 / 256) * 256, b = d.createBuffer({ size: r * t.height, usage: 9 }), e = d.createCommandEncoder();
-    e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: r }, [t.width, t.height]); d.queue.submit([e.finish()]); await b.mapAsync(1);
-    const s = new Uint8Array(b.getMappedRange()), c = document.createElement('canvas'); c.width = t.width; c.height = t.height; const x = c.getContext('2d'), m = x.createImageData(t.width, t.height), bg = t.format.startsWith('bgra');
-    for (let j = 0; j < t.height; j++) for (let i = 0; i < t.width; i++) { const o = (j * t.width + i) * 4, k = j * r + i * 4; m.data[o] = s[k + (bg ? 2 : 0)]; m.data[o + 1] = s[k + 1]; m.data[o + 2] = s[k + (bg ? 0 : 2)]; m.data[o + 3] = 255; }
-    x.putImageData(m, 0, 0); return c.toDataURL();
-  };
-}

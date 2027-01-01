@@ -9,11 +9,11 @@ Desenhos originais, feitos por Python no Blender. Triângulos montados, com roda
 | Classe | Modelo | Guião | Triângulos | GLB |
 | --- | --- | --- | --- | --- |
 | `ultimate` | Kharif K1 | `carro.py` | 217 mil | 2,1 MB |
-| `stock` | Xistral Longo | `stock.py` | 215 mil | 2,0 MB |
+| `stock` | Xistral Longo | `stock.py` | 218 mil | 2,0 MB |
 | `challenger` | Nortada T3 | `challenger.py` | 182 mil | 1,8 MB |
-| `ssv` | Alísio Lebre | `ssv.py` | 160 mil | 1,7 MB |
-| `camiao` | Penedal P10 | `camiao.py` | 219 mil | 2,2 MB |
-| `mota` | Tamarix 450 R | `mota.py` | 105 mil | 1,2 MB |
+| `ssv` | Alísio Lebre | `ssv.py` | 159 mil | 1,7 MB |
+| `camiao` | Penedal P10 | `camiao.py` | 220 mil | 2,2 MB |
+| `mota` | Tamarix 450 R | `mota.py` | 106 mil | 1,2 MB |
 
 O Xistral Longo inspira-se nas proporções de um todo-o-terreno de cinco portas dos anos 90. Nome, emblema, letras e matrícula são inventados ou ficaram em branco.
 

@@ -181,6 +181,8 @@ select:focus-visible, input:focus-visible { outline: 4px solid var(--perigo); ou
   .escolha button { font-size: 16px; }
 }
 .interior.mota .piso, .interior.mota .pres { display: none; }
+/* na mota, a torre já diz tudo: sem zona de velocidade o painel ficava vazio */
+.cabina .interior.mota #painel:not(:has(#zona:not([hidden]))) { display: none; }
 @media (max-height: 460px) {
   #menu { padding: 8px 12px; }
   .folha { padding: 10px 18px; }

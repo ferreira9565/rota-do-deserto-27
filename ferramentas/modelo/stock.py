@@ -8,7 +8,7 @@ random.seed(27)
 WB, TR, R, W = 1.3625, .79, .405, .27
 AY, AR = .03, .515
 PAINT, CARB, PLAST, RUB, ALU, STEEL, GLASS = 'pintura', 'carbono', 'plastico', 'borracha', 'aluminio', 'aco', 'vidro'
-RIM, BLOCKS, SPARES = (8, .0225, .150, -.030), 30, [((0, 0, 0), .93, False)]
+RIM, BLOCKS, SPARES = (10, .0275, .148, -.034), 30, [((0, 0, 0), .93, False)]
 NOSE, TAIL = 2.06, -2.13
 
 # ---------------------------------------------------------------- superfícies
@@ -23,7 +23,7 @@ def flare(u, y):
     for c in (WB, -WB):
         dx, dy = u - c, max(y - AY, 0) * .96; k *= 1 - smooth(AR + .150, AR + .045, math.hypot(dx, dy))
     b = 1 - k * (1 - smooth(WB + .05, WB + .48, u) * .86) * (1 - smooth(-WB - .25, -WB - .55, u) * .42)
-    return .082 * b * smooth(.70, .585, y - .0)
+    return .068 * b * smooth(.70, .585, y - .0)
 RC = .09; T2 = TAIL + RC - RC*pi/2      # canto de trás: daqui para trás, `u` mede-se ao longo do arco
 def SC(u, s):
     y = _y(s); th = max(0, min(pi/2, (TAIL + RC - u)/RC)); k = RC*(1 - cos(th))
@@ -129,7 +129,7 @@ cow = patch([(-.765,.72,.755),(-.4,.885,.762),(0,.905,.764),(.4,.885,.762),(.765
 for x0, x1 in ((.06,-.50),(.56,.02)):
     f = curve((-.755,.700),(-.30,.815),(0,.838),(.30,.815),(.755,.700)); P = [(x0 + (x1-x0)*t, f(x0 + (x1-x0)*t) - .012 - .035*t, .822 + .03*t) for t in (0,.25,.5,.75,1)]
     cyl('corpo', PLAST, (x0, f(x0)+.02, .79), (x0, f(x0)+.01, .832), .013, 12); tube('corpo', PLAST, P, .0065, 8, .03); tube('corpo', RUB, [(a, b-.004, c-.008) for a, b, c in P[1:]], .005, 6, .03)
-RW = rpoly([(-.615,.865),(-.555,1.375),(.555,1.375),(.615,.865)], .07, 6); gate = [(-.650,.245),(-.650,.655),(-.700,.70),(-.700,.84),(-.605,1.425),(.605,1.425),(.700,.84),(.700,.70),(.650,.655),(.650,.245)]
+RW = rpoly([(-.615,.865),(-.555,1.375),(.555,1.375),(.615,.865)], .07, 6); gate = [(-.555,.245),(-.555,.655),(-.700,.70),(-.700,.84),(-.605,1.425),(.605,1.425),(.700,.84),(.700,.70),(.555,.655),(.555,.245)]
 panel('traseira', sheet(SR, rpoly(gate, .05, 5), [RW], .055, (0,-1,0)), PAINT)
 panel('traseira', sheet(SR, [(-.740,.14),(-.742,.80),(-.625,1.44),(.625,1.44),(.742,.80),(.740,.14)], [rpoly(gate, .05, 5)], .055, (0,-1,0)), PAINT, gap=.001)
 # vidro com moldura preta larga
@@ -140,12 +140,16 @@ tube('traseira', PLAST, [(.36,-2.118,.93),(.37,-2.128,1.0),(.385,-2.092,1.22)], 
 box('traseira', 'luz_travao', (0,-2.095,1.405), (.24,.02,.018), .005)
 # farolins altos na esquina: vermelho, âmbar, vermelho, com grelha preta
 for q in (-1,1):
-    def TL(a, y): t = max(0, min(1, a/.27)); return V((q*(.664 + .152*math.sin(t*pi/2)**1.3), TAIL - .012 + .165*(1-math.cos(t*pi/2))**1.3, y))
-    for y0, y1, mt in ((.312,.425,'luz_travao'),(.430,.528,'laranja'),(.533,.648,'luz_presenca')): panel('traseira', sheet(TL, rpoly([(0,y0),(.27,y0),(.27,y1),(0,y1)], .008, 2), step=.02, out=(q*.5,-1,0)), mt, thick=.022, gap=0)
-    trim('traseira', PLAST, TL, rpoly([(-.004,.306),(.274,.306),(.274,.654),(-.004,.654)], .014, 3), rrect(.018,.018,.005,1), step=.02)
-    for y in (.368,.4275,.4795,.5305,.590): add('traseira', sweep([TL(.27*k/8, y) + V((q*.004,-.006,0)) for k in range(9)], rrect(.010,.008,.002,1)), PLAST, 50)
+    def TL(a, y):
+        # acompanha a chapa: face de trás, canto redondo e um pouco do flanco, 1 cm por fora
+        c = SC(T2, y); Lf = c.x - .575
+        if a <= Lf: return V((q*(.575 + a), c.y - .010, y))
+        u = T2 + a - Lf; p = SC(u, y); th = max(0, min(pi/2, (TAIL + RC - u)/RC)); return V((q*(p.x + .010*cos(th)), p.y - .010*sin(th), y))
+    for y0, y1, mt in ((.312,.425,'luz_travao'),(.430,.528,'laranja'),(.533,.648,'luz_presenca')): panel('traseira', sheet(TL, rpoly([(0,y0),(.38,y0),(.38,y1),(0,y1)], .008, 2), step=.02, out=(q*.5,-1,0)), mt, thick=.022, gap=0)
+    trim('traseira', PLAST, TL, rpoly([(-.004,.306),(.384,.306),(.384,.654),(-.004,.654)], .014, 3), rrect(.018,.018,.005,1), step=.02)
+    for y in (.368,.4275,.4795,.5305,.590): add('traseira', sweep([TL(.38*k/16, y) + V((q*.004,-.006,0)) for k in range(17)], rrect(.010,.008,.002,1)), PLAST, 50)
 # puxador, dobradiças e chapa do número (sem matrícula)
-box('traseira', PLAST, (-.45,-2.146,.455), (.46,.012,.30), .012); box('traseira', 'branco', (-.47,-2.156,.43), (.34,.006,.150), .003); box('traseira', PLAST, (-.47,-2.160,.565), (.30,.03,.028), .008); box('traseira', PLAST, (-.62,-2.150,.72), (.14,.016,.05), .008)
+box('traseira', PLAST, (-.375,-2.146,.455), (.35,.012,.30), .012); box('traseira', 'branco', (-.375,-2.156,.43), (.31,.006,.140), .003); box('traseira', PLAST, (-.375,-2.160,.565), (.28,.03,.028), .008); box('traseira', PLAST, (-.62,-2.150,.72), (.14,.016,.05), .008)
 for y in (.34,.72): box('traseira', PLAST, (.690,-2.145,y + .06), (.05,.045,.075), .010)
 # suplente na porta, descaído para a direita, com capa de lona
 SP = V((.27,-2.385,.64)); SR_ = .392
@@ -250,7 +254,7 @@ box('corpo', PLAST, (-.30,-.45,.01), (.42,.80,.16), .04); box('corpo', 'painel',
 box('corpo', 'painel', (0,1.35,.36), (.90,1.1,.40), .05); box('corpo', 'painel', (0,1.95,.42), (1.05,.03,.24), .01)
 
 # ---------------------------------------------------------------- habitáculo próprio: forros, gaiola, bagageira
-CAB = dict(x=.38, mover=(0, -.075), gaiola=False, casca=False)
+CAB = dict(caderno=-.055, x=.38, mover=(0, -.075), gaiola=False, casca=False)
 IN = 'interior'
 box(IN, 'painel', (0,-.10,.10), (1.52,1.66,.02), .004); box(IN, CARB, (0,.715,.45), (1.50,.02,.70), .004); box(IN, 'painel', (0,.0,.17), (.28,1.5,.16), .03)
 grow = lambda h, d: [( x + d*(1 if x > sum(p[0] for p in h)/len(h) else -1), y + d*(1 if y > sum(p[1] for p in h)/len(h) else -1)) for x, y in h]
@@ -279,8 +283,8 @@ for v_ in GROUPS.values():
 def decalques():
     for q, s in ((-1,'e'),(1,'d')):
         D = (-q,0,0); decal(['porta_' + s], 'numero', (q,.22,.595), (.38,.27), D); decal(['corpo'], 'letras', (q,-1.58,.760), (.56,.070), D); decal(['corpo'], 'duna', (q,-.62,.520), (.28,.095), D); decal(['porta_' + s], 'rali', (q,.22,.175), (.60,.12), D)
-    decal(['traseira'], 'capa', (.27,-3,.645), (.53,.53), (0,1,0)); decal(['traseira'], 'letras', (-.47,-3,.625), (.20,.030), (0,1,0))
-    decal(['traseira'], 'rota27', (-.47,-3,.43), (.31,.10), (0,1,0)); decal(['frente'], 'rota27', (0,3,.145), (.40,.085), (0,-1,0)); decal(['vidro_f'], 'rali', (0,1.2,1.425), (.80,.05), (0,-1,-.9))
+    decal(['traseira'], 'capa', (.27,-3,.645), (.53,.53), (0,1,0)); decal(['traseira'], 'letras', (-.375,-3,.625), (.20,.030), (0,1,0))
+    decal(['traseira'], 'rota27', (-.375,-3,.43), (.29,.095), (0,1,0)); decal(['frente'], 'rota27', (0,3,.145), (.40,.085), (0,-1,0)); decal(['vidro_f'], 'rali', (0,1.2,1.425), (.80,.05), (0,-1,-.9))
 
 # eixo rígido de trás: tubo, diferencial e manga
 cyl('eixo_t', PLAST, (-.70,0,0), (.70,0,0), .042, 18); lathe('eixo_t', ALU, [(0,-.15),(.07,-.14),(.13,-.06),(.145,0),(.13,.06),(.07,.14),(0,.15)], (.08,0,0), (0,1,0), 24); box('eixo_t', PLAST, (.08,.12,.0), (.12,.10,.12), .03)

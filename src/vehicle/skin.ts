@@ -315,7 +315,7 @@ export class Skin {
     if (name === 'pintura') {
       // numa pintura escura o mesmo pó nota-se muito mais
       const c = new THREE.Color(this.livery.base), dark = Math.max(c.r, c.g, c.b) < 0.08;
-      wear(this.paint(), F(0.4), F(0), F(1), F(dark ? 0.5 : 1), F(0.03), speck);
+      wear(this.paint(), F(0.4), F(0), F(1), F(dark ? 0.38 : 1), F(0.03), speck);
       return m;
     }
     if (name === 'decalque') {

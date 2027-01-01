@@ -19,5 +19,5 @@ describe.concurrent('todas as especiais se terminam', () => {
       expect(r.tempo).toBeLessThan(targetSeconds(s) * 1.5);
       expect(Math.max(r.suspensao, r.motor, r.direcao)).toBeLessThan(0.85);
       expect(Math.abs(r.tempo / (s.gen!.ref * ULTIMATE.pace) - 1)).toBeLessThan(0.06);
-    }, 60000);
+    }, 240000); // correm todas ao mesmo tempo e o relógio de cada uma conta as outras
 });

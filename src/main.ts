@@ -135,7 +135,10 @@ async function boot() {
   };
 
   // -------------------------------------------------------------------- menus
+  /** Conta os pedidos de veículo: um modelo que chegue tarde já não se mostra. */
+  let asked = 0;
   const title = () => {
+    asked++;
     setState('menu');
     session?.preview(null);
     paper(titleScreen(rally), {
@@ -185,8 +188,8 @@ async function boot() {
   const setup = (k: Kind) => {
     kind = k;
     const draw = () => {
-      const asked = opt.cat;
-      void assets.useCar(asked).catch(() => undefined).then(() => opt.cat === asked && state === 'menu' && session?.preview(vehicleById(asked)));
+      const n = ++asked, cat = opt.cat;
+      void assets.useCar(cat).catch(() => undefined).then(() => n === asked && state === 'menu' && !busy && session?.preview(vehicleById(cat)));
       paper(setupScreen(k, opt.cat, opt.level, stage.id, rally, save.best(`${stage.id}.${opt.cat}`), place), { 'b-ir': () => void go(), 'b-voltar': title });
       each('data-v', (v, b) => {
         opt.cat = v as VehicleId;

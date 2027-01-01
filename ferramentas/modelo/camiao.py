@@ -8,7 +8,7 @@ WB, TR, R, W = 2.15, 1.05, .625, .38
 F, B = 2.20, -2.10
 PAINT, CARB, PLAST, RUB, ALU, STEEL, GLASS = 'pintura', 'carbono', 'plastico', 'borracha', 'aluminio', 'aco', 'vidro'
 RIM, BLOCKS, SPARES = (10, .024, .152, -.03), 26, [((0, .80, 1.22), .97, True, 1)]
-CAB = dict(x=.62, largo=1.52, mover=(2.12, .815), gaiola=False, casca=False, consola=False, caderno=-.235, navegadores=(.62, .03)); IN = 'interior'
+CAB = dict(x=.62, largo=1.52, mover=(2.12, .815), gaiola=False, casca=False, consola=False, caderno=-.295, navegadores=(.62, .03)); IN = 'interior'
 def T(*p, r=.03, g='corpo', m=PLAST, b=.1, n=12): tube(g, m, list(p), r, n, b)
 
 # ---------------------------------------------------------------- cabina: uma só superfície, da frente ao flanco, dobrada no canto
