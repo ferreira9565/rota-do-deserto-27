@@ -6,7 +6,8 @@ import type { Livery } from './livery';
 /** Ferramentas de desenho: arestas nítidas a qualquer distância, pela derivada no ecrã. */
 function tools(L: Livery) {
   const P: N = T.positionGeometry, col = (h: string) => { const c = new THREE.Color(h); return T.vec3(c.r, c.g, c.b); };
-  const aa = (d: N): N => T.smoothstep(T.fwidth(d).negate(), T.fwidth(d), d), band = (d: N, a: number, b: number): N => aa(d.sub(a)).mul(aa(d.negate().add(b)));
+  /* numa chapa plana a derivada é zero: a soma evita dividir por zero */
+  const aa = (d: N): N => { const w = T.fwidth(d).add(1e-4); return T.smoothstep(w.negate(), w, d); }, band = (d: N, a: number, b: number): N => aa(d.sub(a)).mul(aa(d.negate().add(b)));
   return { u: P.z.negate() as N, ax: P.x.abs() as N, y: P.y as N, aa, band, A: col(L.accent) as N, Z: col(L.trim) as N, B: col(L.base) as N, v: L.num % 3 };
 }
 type Paint = (L: Livery, s: VehicleSpec) => N;

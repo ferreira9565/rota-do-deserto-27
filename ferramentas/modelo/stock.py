@@ -48,7 +48,12 @@ def arch_pts(c, y0, y1, back=False):
     """Arco da cava, da frente para trás, entre duas alturas."""
     a0, a1 = math.degrees(math.asin(max(-1, (y0 - AY)/AR))), 180 - math.degrees(math.asin(max(-1, (y1 - AY)/AR))); return arc((c, AY), AR, a0, a1, 30)
 SILL = .035
-front = rpoly([(.752,.752,0), (.752,SILL,0)] + arch_pts(WB, .30, SILL)[::-1] + [(2.02,.29,.01), (2.03,.29,0), (2.03,.338,0), (1.842,.346,0), (1.842,.556,0), (2.03,.562,0), (2.03,.765,0), (1.5,.768,0), (.9,.768,0)], 0)
+def at_y(u, y):
+    """Parâmetro do guarda-lamas que cai à altura `y` (a chapa baixa para a frente)."""
+    a, b = -.05, .77
+    for _ in range(30): m = (a + b)/2; a, b = (m, b) if SF(u, m).z < y else (a, m)
+    return a
+front = rpoly([(.752,.752,0), (.752,SILL,0)] + arch_pts(WB, .30, SILL)[::-1] + [(2.00,.27,.01), (2.00,at_y(2.0,.334),0), (1.842,at_y(1.842,.338),0), (1.842,at_y(1.842,.556),0), (1.90,at_y(1.90,.566),0), (1.96,at_y(1.96,.585),.01), (1.975,.765,0), (1.5,.768,0), (.9,.768,0)], 0)
 d1 = rpoly([(.748,SILL,.02), (.748,.79,.02), (pillar(1.405),1.405,.05), (-.262,1.405,.03), (-.262,SILL,.02)], .02)
 w1 = rpoly([(pillar(.838)-.075,.838,.03), (pillar(1.368)-.07,1.368,.06), (-.185,1.368,.04), (-.185,.838,.03)], .03, 5)
 ar = arch_pts(-WB, SILL, SILL)
@@ -165,6 +170,7 @@ add('capot', from_grid([[V((x, 1.095, bon_y(x,1.095) - .01)), V((x, 1.095, bon_y
 add('capot', sweep([V((x, 1.121, bon_y(x,1.121) + .002 + .046*smooth(.165,.125,abs(x+.21)))) for x in xs], rrect(.014,.010,.003,2)), PAINT, 50)
 for k in range(2): box('capot', PLAST, (-.21,1.112,bon_y(.21,1.11) + .014 + k*.014), (.25,.01,.003), .001)
 box('corpo', 'painel', (0,.82,.69), (1.44,.44,.02), .004)
+box('corpo', 'painel', (0,.90,.585), (1.40,.02,.37), .004)      # antepara: sem ela via-se por baixo do capô
 box('corpo', PLAST, (-.21,1.08,.66), (.30,.16,.02), .004)
 # grelha de cinco lâminas entre os faróis
 NT = [(.800,.290),(.800,.47),(.790,.530),(.735,.588),(.60,.606),(.30,.618),(0,.621)]
@@ -184,8 +190,10 @@ for q in (-1,1):
     add('frente', sheet(lambda x, y: m(SN)(x, y) + V((0,-.008 - .080*math.sqrt(max(0, 1 - min(1, ((x-.588)/.152)**2 + ((y-.447)/.122)**2)*.97)),0)), HL, step=.020, out=(0,1,0)), 'otica', 60)
     c = V((q*.588, 1.950,.447)); lathe('frente', 'farol', [(0,.046),(.030,.040),(.046,.022),(.048,0)], c, (0,1,0), 24); lathe('frente', ALU, [(.050,0),(.058,.030),(.053,.032),(.049,.004)], c, (0,1,0), 24)
     # luz de canto clara, dividida a meio, a dar a volta ao guarda-lamas
-    def IC(a, y): t = max(0, min(1, a/.20)); return V((q*(.738 + .128*math.sin(t*pi/2)), nose_u(.738, y) + .004 - .150*t**2.0, y))
-    for y0, y1, mt in ((.345,.446,'farol'),(.452,.552,'branco')): panel('frente', sheet(IC, rpoly([(0,y0),(.20,y0+.008),(.20,y1-.004),(0,y1)], .010, 3), step=.02, out=(q,1,0)), mt, thick=.02, gap=0)
+    def IC(a, y):
+        t = max(0, min(1, a/.20)); u = nose_u(.738, y) + .004; u += (1.848 - u)*t**2; k = math.sin(t*pi/2); x = SF(u, at_y(u, y)).x + .002
+        return V((q*(.738 + (x - .738)*k), u, y))
+    for y0, y1, mt in ((.345,.446,'otica'),(.452,.552,'otica')): panel('frente', sheet(IC, rpoly([(0,y0),(.20,y0+.008),(.20,y1-.004),(0,y1)], .010, 3), step=.02, out=(q,1,0)), mt, thick=.02, gap=0)
     trim('frente', PLAST, IC, rpoly([(-.004,.340),(.204,.348),(.204,.552),(-.004,.557)], .014, 3), rrect(.010,.010,.003,1), step=.02)
 
 def bumper(g, L, prof, mat=PLAST, n=40):

@@ -2,7 +2,7 @@
 import bpy, sys, math
 from mathutils import Vector as V
 bpy.ops.wm.open_mainfile(filepath=sys.argv[1]); sc = bpy.context.scene
-COL = dict(pintura=(.012,.035,.028), vidro=(.02,.025,.025), laranja=(.7,.1,.02), anel=(.55,.06,.02), farol=(.8,.85,.9), luz_travao=(.4,.01,.01), luz_presenca=(.4,.01,.01), aluminio=(.5,.5,.48), aco=(.25,.25,.24), branco=(.8,.77,.68), decalque=(.8,.77,.68), borracha=(.015,.015,.014), plastico=(.014,.014,.014), jante=(.03,.03,.032), capacete=(.8,.75,.6), fato=(.02,.05,.07), espelho=(.9,.9,.9), vermelho=(.4,.02,.01), gaiola=(.4,.37,.3), mola_cor=(.6,.08,.02), madeira=(.2,.12,.06))
+COL = dict(otica=(.8,.83,.85), lona=(.3,.27,.2), pintura=(.012,.035,.028), vidro=(.02,.025,.025), laranja=(.7,.1,.02), anel=(.55,.06,.02), farol=(.8,.85,.9), luz_travao=(.4,.01,.01), luz_presenca=(.4,.01,.01), aluminio=(.5,.5,.48), aco=(.25,.25,.24), branco=(.8,.77,.68), decalque=(.8,.77,.68), borracha=(.015,.015,.014), plastico=(.014,.014,.014), jante=(.03,.03,.032), capacete=(.8,.75,.6), fato=(.02,.05,.07), espelho=(.9,.9,.9), vermelho=(.4,.02,.01), gaiola=(.4,.37,.3), mola_cor=(.6,.08,.02), madeira=(.2,.12,.06))
 for m in bpy.data.materials:
     m.use_nodes = True; b = m.node_tree.nodes.get('Principled BSDF'); c = COL.get(m.name, (.03,.03,.03)); b.inputs['Base Color'].default_value = (*c, 1)
     b.inputs['Roughness'].default_value = .1 if m.name in ('pintura','vidro','farol','espelho') else .5; b.inputs['Metallic'].default_value = 1 if m.name in ('aluminio','aco','espelho') else 0

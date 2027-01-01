@@ -115,10 +115,10 @@ def screen(name, c, w, h, rx):
     f = bm.faces.new(vs); uv = bm.loops.layers.uv.new('UVMap')
     for l, t in zip(f.loops, ((0,0),(1,0),(1,1),(0,1))): l[uv].uv = t
     add(name, bm, name)
-screen('ecra_roadbook', (0,.455,1.02), .168, .200, -.42); screen('ecra_nav', (-.062,.405,1.172), .096, .065, -.42); screen('ecra_dados', (.062,.405,1.172), .096, .060, -.42)
+screen('ecra_roadbook', (0,.440,1.01), .168, .200, -.42); screen('ecra_nav', (-.062,.478,1.190), .096, .065, -.42); screen('ecra_dados', (.062,.478,1.190), .096, .060, -.42)
 for q in (-1,1): T('frente', (q*.05,.43,.64),(q*.075,.53,.78),(q*.075,.50,1.10), r=.010, b=.05); cyl('frente', PLAST, (q*.098,.463,1.08), (q*.115,.463,1.08), .016, 14); box('frente', CARB, (q*.10,.49,.95), (.006,.07,.24), .002)
 for k, m in enumerate(('vermelho','laranja','verde')): cyl('frente', m, (-.04+.04*k,.395,.885), (-.04+.04*k,.385,.890), .008, 10)
-lathe('frente', PLAST, [(0,0),(.030,0),(.034,.010),(.028,.026),(0,.030)], (0,.49,1.235), (0,0,1), 20)
+lathe('frente', PLAST, [(0,0),(.030,0),(.034,.010),(.028,.026),(0,.030)], (0,.515,1.240), (0,0,1), 20)
 
 # ---------------------------------------------------------------- balança, corrente, amortecedor
 g = 'balanca'

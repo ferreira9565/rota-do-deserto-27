@@ -99,3 +99,32 @@ Simulação: 0,2 a 0,5 ms por passo.
 - Ao longe, as árvores são imagens planas e a passagem entre níveis nota-se se se olhar com atenção.
 - As casas não têm interior e repetem poucas formas. Não há pessoas nem animais.
 - As ondas são um efeito visual: não há física do mar.
+
+# Gráficos: veículos (fase 5)
+
+Cada classe tem agora o seu modelo, com interior, tripulação e peças que seguem a física. A lista e os nós estão em `docs/modelos.md`. Capturas lado a lado em `docs/capturas/fase-5/`, sempre na etapa 5, metro 2300.
+
+## O que mudou
+
+- **Stock:** redesenhado a partir de fotografias de um todo-o-terreno de cinco portas dos anos 90. Entrada de ar pequena e descentrada no capô, para-choques da cor do carro com proteção integrada, luzes de canto claras, tejadilho com aba, suplente com capa na porta de trás e jantes pretas. As fotografias não estão no projeto.
+- **Camião:** cabina avançada, três tripulantes, lona sobre arcos e eixos rígidos com molas de lâminas que se veem trabalhar.
+- **Challenger e SSV:** chassis tubular, suspensão à vista e guarda-lamas soltos do casco.
+- **Mota:** forqueta e balança com curso. O piloto desloca o corpo, põe-se de pé nos saltos e apoia o pé ao parar.
+- **Pintura por classe**, com três variantes que saem do número do carro. As marcas são todas inventadas.
+- Cada modelo só é lido quando a classe é escolhida.
+
+## Os cinco piores defeitos encontrados, e a correção
+
+1. **Stock com a silhueta errada.** O habitáculo era alto demais e o para-choques era preto. Desceu 5,5 % e o para-choques passou à cor do carro.
+2. **Mãos fora do volante no SSV e no Stock.** As peças do piloto eram deslocadas duas vezes ao gerar o modelo.
+3. **Navegação fora da vista.** No camião o roadbook ficava à direita do campo de visão, e na mota abaixo dele. O primeiro foi para junto do condutor; na mota, o olhar baixa um pouco.
+4. **Luz de canto do Stock a furar o guarda-lamas**, e chapa com vincos à volta. O guarda-lamas ganhou o recorte certo e uma curva contínua.
+5. **Camião com faróis apagados e sem marcas à frente e atrás.** As óticas estavam dentro da caixa e os decalques não chegavam à chapa.
+
+## O que ficou aquém ou por verificar
+
+- As imagens por segundo numa placa a sério continuam por medir.
+- O Stock lembra o carro das fotografias, mas não é uma réplica: foi modelado a olho, sem medidas da carroçaria.
+- O fato e as botas do piloto são lisos, sem dobras nem costuras.
+- Os vidros não têm vibração, riscos nem reflexos do interior.
+- As peças separadas para os danos ainda não se soltam: é da fase 6.

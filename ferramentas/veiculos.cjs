@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const { mkdirSync } = require('fs');
 const [, , out, quais, ...so] = process.argv;
-const [W, H] = (process.env.TAMANHO ?? '1280x720').split('x').map(Number), q = +(process.env.QUALIDADE ?? 2), ETAPA = process.env.ETAPA ?? '5', METRO = process.env.METRO ?? 2300, SEG = +(process.env.SEG ?? 8);
+const [W, H] = (process.env.TAMANHO ?? '1280x720').split('x').map(Number), q = +(process.env.QUALIDADE ?? 2), ETAPA = process.env.ETAPA ?? '5', METRO = process.env.METRO ?? 2300, SEG = +(process.env.SEG ?? 8), LONGE = +(process.env.LONGE ?? 1);
 // olho e alvo no referencial do veículo, em comprimentos dele: [lado, altura, frente]
 const VISTAS = { frente: [0.75, 0.42, 1.05, 0, 0.1, 0.05], tras: [-0.8, 0.45, -1.05, 0, 0.1, -0.05], lado: [1.15, 0.2, 0, 0, 0.12, 0], perto: [0.45, 0.28, 0.72, 0.05, 0.1, 0.25], topo: [0.5, 1.1, -0.3, 0, 0, 0], interior: 2, capo: 1, perseguicao: 0 };
 mkdirSync(out, { recursive: true });
@@ -54,7 +54,7 @@ mkdirSync(out, { recursive: true });
         let tris = 0, draws = 0;
         root.traverseVisible((o) => { if (o.geometry) { draws++; tris += ((o.geometry.index ?? o.geometry.attributes.position).count / 3) * (o.count || 1); } });
         return { tris: Math.round(tris), draws, total: P.stats.tris, kmh: Math.round(S.sim.speed * 3.6) };
-      }, VISTAS[n]);
+      }, Array.isArray(VISTAS[n]) ? VISTAS[n].map((x, i) => (i < 3 ? x * LONGE : x)) : VISTAS[n]);
       await pg.screenshot({ path: `${out}/${v}-${n}.png` });
       console.log(v, n, JSON.stringify(r));
     }
