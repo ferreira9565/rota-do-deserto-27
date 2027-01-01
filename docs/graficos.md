@@ -251,7 +251,25 @@ A distância que faltava estava em quatro sítios: plantas desenhadas à mão, c
 
 ## Medidas
 
-Mesma máquina: 4 vCPU, **sem placa gráfica**, WebGL 2 em software, qualidade alta. No Algarve, parado junto às árvores (etapa 1, 40 %), a imagem passou de 4,9 para 5,8 milhões de triângulos antes de aligeirar as pedras e os penedos ao longe. As medidas finais, etapa a etapa, ainda não estão aqui: a passagem do revisor pelas 13 etapas estava a correr quando isto foi escrito.
+Mesma máquina: 4 vCPU, **sem placa gráfica**, WebGL 2 em software, qualidade alta. No Algarve, parado junto às árvores (etapa 1, 40 %), a imagem passou de 4,9 para 5,8 milhões de triângulos antes de aligeirar as pedras e os penedos ao longe. Depois disso, `ferramentas/revisor.cjs` passou pelas 13 etapas, com duas imagens por etapa, e todas ficaram dentro dos limites:
+
+| Etapa | Milhões de triângulos | Chamadas de desenho |
+| --- | --- | --- |
+| P | 5,3 e 5,1 | 532 e 537 |
+| 1 | 5,0 e 5,4 | 536 e 524 |
+| 2 | 4,7 e 5,2 | 472 e 489 |
+| 3 | 3,9 e 5,6 | 490 e 488 |
+| 4 | 1,4 e 3,9 | 435 e 490 |
+| 5 | 3,1 e 1,5 | 505 e 461 |
+| 6 | 1,6 e 3,1 | 420 e 494 |
+| 7 | 3,7 e 3,6 | 488 e 475 |
+| 8 | 2,1 e 2,7 | 458 e 496 |
+| 9 | 1,7 e 1,7 | 474 e 476 |
+| 10 | 1,9 e 3,3 | 448 e 518 |
+| 11 | 2,2 e 2,5 | 497 e 497 |
+| 12 | 4,0 e 4,2 | 479 e 498 |
+
+Vistas as 26 imagens, um defeito: no deserto as moitas eram escuras, verdes e em forma de vaso. Passaram a baixas, redondas e acinzentadas. Foram confirmadas nas etapas 10 e 11; o revisor não voltou a correr depois disso, nem o agente que julga a paisagem.
 
 O jogo compilado passou de 58 para 79 MB. Cada jogador descarrega no arranque mais cerca de 15 MB (vegetação e rochas); o chão e as paredes vêm com a etapa.
 

@@ -80,6 +80,7 @@ export class Scatter {
   private last = '';
   private grass: THREE.Color;
   private moita: THREE.Color;
+  private arid: boolean;
   private flora: Flora;
   private stone: THREE.Color;
   private ws = new Float32Array(N_SURF);
@@ -90,7 +91,10 @@ export class Scatter {
     this.patch = new Noise2(terrain.seed + 21);
     this.grass = new THREE.Color(pal.grass);
     this.flora = pal.flora;
-    this.moita = new THREE.Color(pal.flora.moitaTint);
+    // a planta digitalizada já traz a cor: a região só lhe dá o tom. No deserto a folha é clara e acinzentada
+    this.arid = pal.flora.tree !== 'sobreiro';
+    this.moita = new THREE.Color(pal.flora.moitaTint).lerp(new THREE.Color(0.5, 0.5, 0.5), this.arid ? 0.45 : 0);
+    this.moita.multiplyScalar((this.arid ? 1.8 : 0.66) / (this.moita.r * 0.2126 + this.moita.g * 0.7152 + this.moita.b * 0.0722));
     this.stone = new THREE.Color(pal.stone);
     // as fotografias já trazem a cor da rocha: a região só lhe muda o tom
     const ref = new THREE.Color('#8f7862');
@@ -132,7 +136,7 @@ export class Scatter {
     const plant = (n: string, sway: number) => {
       const { g, m } = baked(assets.flora, n), key = `${m.name}${sway}`;
       let c = shared.get(key);
-      if (!c) shared.set(key, (c = m.name.startsWith('casca') ? this.bark(m.map!) : this.leaves(m.map!, sway, m.name, near ? m.normalMap : null)));
+      if (!c) shared.set(key, (c = m.name.startsWith('casca') ? this.bark(m.map!) : this.leaves(m.map!, sway, m.name, near ? m.normalMap : null, this.arid && sway !== 0.012)));
       return [g, c] as const;
     };
     const F = pal.flora;
@@ -175,11 +179,11 @@ export class Scatter {
   }
 
   /** Folhas recortadas: normal da copa inteira, luz que atravessa contra o sol e recorte que não rareia ao longe. */
-  private leaves(map: THREE.Texture, sway: number, name = 'folha', relief: THREE.Texture | null = null): MeshStandardNodeMaterial {
+  private leaves(map: THREE.Texture, sway: number, name = 'folha', relief: THREE.Texture | null = null, dry = false): MeshStandardNodeMaterial {
     const m = new MeshPhysicalNodeMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: name === 'folha' ? 0.72 : 0.85, metalness: 0, alphaTest: 0.42, specularIntensity: name === 'folha' ? 0.2 : 0.07 });
     const t = T.texture(map).bias(-0.8), px = T.uv().mul((map.image as { width: number }).width), lod = T.log2(T.max(T.length(T.dFdx(px)), T.length(T.dFdy(px))).max(1));
     // em janeiro as estevas não têm flor: o branco das pétalas passa a folha
-    const drawn = name === 'folha', petal = T.smoothstep(0.3, 0.5, T.min(t.r, T.min(t.g, t.b))), leaf = drawn ? T.mix(t.rgb, T.vec3(0.11, 0.14, 0.06), petal) : t.rgb;
+    const drawn = name === 'folha', petal = T.smoothstep(0.3, 0.5, T.min(t.r, T.min(t.g, t.b))), leaf = drawn ? T.mix(t.rgb, T.vec3(0.11, 0.14, 0.06), petal) : dry ? T.mix(T.vec3(1.1, 1.02, 0.78).mul(T.luminance(t.rgb)), t.rgb, 0.3) : t.rgb;
     // as desenhadas são mais claras do que as fotografadas
     m.colorNode = T.vec4(drawn ? T.mix(T.vec3(T.luminance(leaf)), leaf, 0.85).mul(T.vec3(0.62, 0.6, 0.55)) : leaf.mul(T.vec3(1.12, 1.06, 1)), 1);
     m.opacityNode = t.a.mul(lod.mul(0.07).add(1));
@@ -287,9 +291,9 @@ export class Scatter {
         if (t.trackMark(gx, gz) > 0.02 || t.track.nearest(gx, gz, this.hit).dist < 6) continue;
         t.weights(gx, gz, ws);
         if (ws[S.agua] > 0.1 || rng() < (ws[S.duna] + ws[S.areiaMole]) * 1.3) continue;
-        const s = tint ? 0.45 + b * 0.7 : 0.4 + b * 0.55, v = 0.82 + rng() * 0.36, y = t.height(gx, gz) - 0.06;
+        const s = tint ? 0.45 + b * 0.7 : 0.4 + b * 0.55, v = 0.82 + rng() * 0.36, low = this.arid ? 0.58 : 1, y = t.height(gx, gz) - (this.arid ? 0.16 * s : 0.06);
         const k0 = list[Math.floor(rot * 53) % list.length];
-        for (const q of [k0, k0 + 1, k0 + 2]) put(q, gx, y, gz, s, s * (0.85 + b * 0.25), rot, (tint?.r ?? 1) * v, (tint?.g ?? 1) * v, (tint?.b ?? 1) * v);
+        for (const q of [k0, k0 + 1, k0 + 2]) put(q, gx, y, gz, s * (this.arid ? 1.15 : 1), s * (0.85 + b * 0.25) * low, rot, (tint?.r ?? 1) * v, (tint?.g ?? 1) * v, (tint?.b ?? 1) * v);
       }
     }
     // bermas: o que os pneus atiram para fora e o que lá cresce. É o que passa depressa ao lado e dá a velocidade
