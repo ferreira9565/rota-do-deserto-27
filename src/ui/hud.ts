@@ -14,7 +14,7 @@ export class Hud {
   private cache = new Map<string, string>();
   private until = 0;
   private bars = [...document.querySelectorAll('.niveis s')];
-  private slow = 0;
+  private slow = 1;
   private captionUntil = 0;
   private bigUntil = 0;
 

@@ -266,7 +266,7 @@ export class Skin {
     const f = T.texture(tx, P.zy.add(P.x).mul(1.9)).y;
     const { frontZ, rearZ, body: { rear: tail }, wheelRadius } = this.spec, s = wheelRadius / 0.47, y = P.y.div(s);
     const low = T.smoothstep(0.75, -0.1, y), wake = T.smoothstep(0.95, 0.1, T.min(P.z.sub(frontZ).abs(), P.z.sub(rearZ).abs()).div(s).sub(0.45)).mul(T.smoothstep(0.9, 0, y)), rear = T.smoothstep(tail - 0.4, tail, P.z);
-    const k = low.mul(0.55).add(wake.mul(0.35)).add(rear.mul(0.55)).add(n.y.max(0).mul(0.42)).add(0.14);
+    const k = low.mul(0.72).add(wake.mul(0.5)).add(rear.mul(0.62)).add(n.y.max(0).mul(0.42)).add(0.14);
     return this.uDirt.mul(k).mul(a.mul(0.7).add(f.mul(0.3)).add(0.5)).mul(amount).clamp(0, 0.9);
   }
 

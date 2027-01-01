@@ -41,9 +41,9 @@ Medidos por `tests/fleet.test.ts`, em gravilha, com ajudas e pressão média. En
 | --- | --- | --- | --- | --- | --- |
 | Massa em marcha (kg) | 265 | 2680 | 1187 | 1249 | 9757 |
 | 0–100 km/h (s) | 9,6 (9,2) | 9,2 (8,9) | 6,4 (7,0) | 7,8 (7,5) | 9,9 (9,7) |
-| 100–0 km/h (m) | 65 (63) | 74 (62) | 68 (58) | 71 (58) | 81 (61) |
-| Círculo de 50 m (km/h) | 46 (69) | 60 (67) | 59 (70) | 60 (69) | 57 (67) |
-| Velocidade em gravilha (km/h) | 153 (151) | 157 (149) | 134 (139) | 124 (129) | 134 (139) |
+| 100–0 km/h (m) | 64 (63) | 74 (62) | 68 (58) | 70 (58) | 82 (61) |
+| Círculo de 50 m (km/h) | 45 (69) | 60 (67) | 59 (70) | 60 (69) | 57 (67) |
+| Velocidade em gravilha (km/h) | 153 (151) | 156 (149) | 134 (139) | 124 (129) | 134 (139) |
 | Deriva em 60 s numa rampa de 15°, travado (m) | 0 (222) | 0 (276) | 0 (259) | 0 (248) | 0 (265) |
 
 - **Stock:** pesado, com eixo rígido atrás, menos curso e mais afundamento. Precisa de baixar a pressão mais cedo.

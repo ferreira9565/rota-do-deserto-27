@@ -341,7 +341,7 @@ export class Session {
     let dust = 0;
     for (const w of sim.wheels) dust += w.dust / 4;
     const d = model.dirt;
-    d.value = Math.max(0.2, Math.min(1, d.value + sim.speed * dt * (dust / 4200 - (wet > 0.4 ? 0.03 : 0))));
+    d.value = Math.max(0.34, Math.min(1, d.value + sim.speed * dt * (dust / 4200 - (wet > 0.4 ? 0.03 : 0))));
   }
 
   private get mustStop() {
@@ -617,7 +617,7 @@ export class Session {
     rig.cam.updateMatrixWorld();
     this.dust.aim(height, rig.cam, this.sky.dir, this.sky.sunColor, this.sky.sun.intensity, this.sky.ambient);
     this.sky.lens();
-    this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? 10 : 3;
+    this.dust.uClear.value = state === 'drive' && rig.mode === 0 ? rig.dist + 3.5 : 3;
     if (state !== 'menu') {
       const info = this.run
         ? this.run.penaltyTotal ? `Penalizações +${this.run.penaltyTotal} s` : 'Sem penalizações'

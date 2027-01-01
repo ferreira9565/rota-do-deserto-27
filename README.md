@@ -46,7 +46,7 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Telemetria (Ultimate) | F2 | |
 | Pausa | P ou Esc | Start |
 
-Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras e o arrastamento de movimento. Se o computador não chegar aos 60 fps, o jogo reduz sozinho a qualidade e a resolução.
+Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta), as sombras, o arrastamento de movimento e a resolução dinâmica. Com esta ligada, se o computador não chegar aos 60 fps o jogo baixa primeiro a resolução e só depois a qualidade, e volta a subir quando há folga.
 
 As ajudas à condução (ABS, tração, estabilidade e caixa automática) ligam-se e desligam-se uma a uma, também nas Opções. Com todas desligadas tens a simulação completa. Com caixa manual, reparar e acertar passam para os cliques dos manípulos do comando.
 

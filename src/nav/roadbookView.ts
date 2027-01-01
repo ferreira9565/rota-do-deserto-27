@@ -156,7 +156,7 @@ export class RoadbookView {
     const words = noteText(n).split(' '), lines = [''];
     for (const w of words) {
       const t = `${lines[lines.length - 1]} ${w}`.trim();
-      if (x.measureText(t).width > 232) lines.push(w);
+      if (x.measureText(t).width > 222) lines.push(w);
       else lines[lines.length - 1] = t;
     }
     lines.slice(0, 2).forEach((l, i) => x.fillText(l, 486, y + (lines.length > 1 ? 192 : 208) + i * 34));

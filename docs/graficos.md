@@ -143,4 +143,43 @@ Mesma máquina: 4 vCPU Xeon a 2,6 GHz, **sem placa gráfica**. WebGL 2 em softwa
 - O Stock lembra o carro das fotografias, mas não é uma réplica: foi modelado a olho, sem medidas da carroçaria.
 - O fato e as botas do piloto são lisos, sem dobras nem costuras.
 - Os vidros não têm vibração, riscos nem reflexos do interior.
-- As peças separadas para os danos ainda não se soltam: é da fase 6.
+
+---
+
+# Gráficos: imagem de rali (fase 6)
+
+O objetivo foi trocar a imagem calma e lavada por uma de reportagem de ralis: câmara baixa e perto, pista marcada, cascalho a voar, cor contida e quase nada escrito no ecrã. Capturas nos mesmos pontos em `docs/capturas/fase-6/`, antes à esquerda e depois à direita.
+
+## O que mudou
+
+- **Pista com leitura:** trilhos batidos e claros, cascalho solto entre eles e um cordão em cada borda. É só luz e cor; a malha da física não mudou.
+- **Bermas:** mais pedras e erva seca até 26 m da pista.
+- **Câmara:** mais perto, mais baixa e mais aberta com a velocidade.
+- **Arrasto de movimento:** passou a funcionar em toda a imagem (ver defeito 1).
+- **Pó e pedras:** cerca de três vezes mais pedras projetadas e pó mais duradouro, mas aberto à volta do carro.
+- **Revelação:** contraste firme, sombras frias, cantos um pouco escuros, nitidez e grão de sensor.
+- **Carro sujo desde a partida**, mais nas embaladeiras, atrás das rodas e na traseira.
+- **Painel:** saíram as caixas brancas. Ficam tempo, rumo, roadbook e um conta-rotações com mudança e velocidade. Os danos só aparecem quando passam de 12 %.
+- **Danos à vista:** a chapa amolga do lado da pancada. Capô, portas e guarda-lamas ganham folga, abanam e caem na pista. Com o motor castigado sai vapor e depois fumo.
+
+## Os cinco piores defeitos encontrados, e a correção
+
+1. **O pó apagava o arrasto do que estava por trás.** O three não mistura os canais auxiliares por omissão, e cada nuvem, mesmo transparente, escrevia por cima. Agora mistura-se com a opacidade do pó.
+2. **O pó escondia o carro.** A zona limpa passou a acompanhar a distância da câmara, que no camião é maior.
+3. **Chapa amolgada com ar de papel de alumínio.** As dobras ficaram mais largas e a luz menos facetada.
+4. **Imagem escura, com os cantos fechados.** Subiu a exposição e os cantos perderam mais de metade do efeito.
+5. **No telemóvel, o conta-rotações tapava o carro** e, ao alto, os botões tapavam o roadbook.
+
+## Desempenho
+
+- **Resolução dinâmica** (`src/gfx/pacer.ts`): desce até 60 % por degraus quando o fotograma passa dos 19 ms, e sobe com cautela. Só no fim baixa a qualidade. Testada com uma placa simulada (`tests/pacer.test.ts`).
+- **Cenário cortado por sector:** para lá de 70 m, só se desenha o que está à frente da câmara.
+
+@@MEDIDAS@@
+
+## O que ficou aquém ou por verificar
+
+- **60 fps a 1080p não foi confirmado.** Não há placa gráfica nesta máquina.
+- Não há público nem fitas à beira da pista.
+- As peças caídas ficam no chão, mas o carro passa por elas sem lhes tocar. A mota não perde peças.
+- Os trilhos e as bermas da pista não se sentem na suspensão.

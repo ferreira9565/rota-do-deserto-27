@@ -10,7 +10,8 @@ export class CameraRig {
   readonly cam = new THREE.PerspectiveCamera(46, 1, 0.25, 12000);
   private yaw = 0;
   private y = 0;
-  private dist = 8;
+  /** Distância da câmara de perseguição ao carro (m). */
+  dist = 8;
   private shake = 0;
   private look = new THREE.Vector3();
   private t = 0;
