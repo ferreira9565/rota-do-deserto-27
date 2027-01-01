@@ -18,6 +18,7 @@ import { $, Hud } from './ui/hud';
 import type { Part } from './vehicle/damage';
 import { stagePalette, TRAINING_PALETTE } from './world/palette';
 import { StageTerrain } from './world/stageTerrain';
+import { TestTrack } from './world/testTrack';
 import { TrainingTerrain } from './world/training';
 
 /** Segundos entre partidas, à escala do jogo. */
@@ -48,7 +49,7 @@ async function boot() {
   const touch = matchMedia('(pointer: coarse)').matches;
   document.body.classList.toggle('tatil', touch);
   let session: Session | null = null, state: 'menu' | 'drive' | 'pause' = 'menu', busy = false;
-  let kind: Kind = 'rali', rally: Rally | null = save.loadRally(), stage: StageData = STAGES.find((s) => s.id === '5')!, onDone: SessionOpts['onFinish'];
+  let kind: Kind = 'rali', rally: Rally | null = save.loadRally(), stage: StageData = STAGES.find((s) => s.id === '5')!, onDone: SessionOpts['onFinish'], place: 'circuito' | 'testes' = params.has('testes') ? 'testes' : 'circuito';
 
   const resize = () => {
     renderer.setPixelRatio(ratio);
@@ -58,6 +59,11 @@ async function boot() {
     session.rig.cam.updateProjectionMatrix();
   };
   addEventListener('resize', resize);
+  const assist = () => {
+    input.manual = !opt.caixa;
+    input.vibrate = opt.vibracao;
+    session?.setAids({ abs: opt.abs, tc: opt.tracao, esc: opt.estabilidade, auto: opt.caixa });
+  };
 
   /** Prepara uma sessão nova; o ecrã de espera é pintado antes do trabalho pesado. */
   const load = async (more: Partial<SessionOpts> = {}, cat = opt.cat) => {
@@ -74,11 +80,12 @@ async function boot() {
     const train = kind === 'treino', level = DIFFICULTIES[rally && kind === 'rali' ? rally.level : opt.level];
     const o: SessionOpts = {
       spec: vehicleById(cat), level, voice: opt.voz, voiceVolume: opt.vozVolume, auto: params.has('auto'), startAt: params.has('s') ? Number(params.get('s')) : undefined, shadowSize: post.quality === 2 ? 4096 : 2048,
-      terrain: train ? new TrainingTerrain() : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
-      best: train ? save.best(`treino.${cat}`) : null, onLap: (t) => save.record(`treino.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
+      terrain: train ? (place === 'testes' ? new TestTrack() : new TrainingTerrain()) : new StageTerrain(stage), palette: train ? TRAINING_PALETTE : stagePalette(stage),
+      best: train ? save.best(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`) : null, onLap: (t) => save.record(`${place === 'testes' ? 'testes' : 'treino'}.${cat}`, t), onFinish: (run, sim) => onDone?.(run, sim), ...more,
     };
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
+    assist();
     resize();
     Object.assign(window, { __jogo: { session, renderer, post } });
     busy = false;
@@ -126,6 +133,21 @@ async function boot() {
     wire('o-som', (e) => (opt.som = Number(e.value)));
     wire('o-voz', (e) => (opt.vozVolume = Number(e.value)));
     wire('o-vozon', (e) => (opt.voz = e.checked));
+    for (const k of ['abs', 'tracao', 'estabilidade', 'caixa', 'vibracao'] as const) 
+      wire(`o-${k}`, (e) => {
+        opt[k] = e.checked;
+        assist();
+        const all = [opt.abs, opt.tracao, opt.estabilidade, opt.caixa];
+        $('o-sim').setAttribute('aria-pressed', String(!all.some(Boolean)));
+        $('o-assist').setAttribute('aria-pressed', String(all.every(Boolean)));
+      });
+    for (const on of [true, false])
+      $(on ? 'o-assist' : 'o-sim').addEventListener('click', () => {
+        opt.abs = opt.tracao = opt.estabilidade = opt.caixa = on;
+        save.saveOptions(opt);
+        assist();
+        options(back);
+      });
     wire('o-qualidade', (e) => (post.quality = opt.qualidade = Number(e.value) as Quality));
     wire('o-sombras', (e) => {
       opt.sombras = e.checked;
@@ -141,10 +163,14 @@ async function boot() {
     kind = k;
     const draw = () => {
       session?.preview(vehicleById(opt.cat));
-      paper(setupScreen(k, opt.cat, opt.level, stage.id, rally, save.best(`${stage.id}.${opt.cat}`)), { 'b-ir': () => void go(), 'b-voltar': title });
+      paper(setupScreen(k, opt.cat, opt.level, stage.id, rally, save.best(`${stage.id}.${opt.cat}`), place), { 'b-ir': () => void go(), 'b-voltar': title });
       each('data-v', (v, b) => {
         opt.cat = v as VehicleId;
         redraw(`[data-v="${v}"]`, b);
+      });
+      each('data-l', (v) => {
+        place = v as typeof place;
+        redraw(`[data-l="${v}"]`);
       });
       each('data-d', (d, b) => {
         opt.level = d as typeof opt.level;

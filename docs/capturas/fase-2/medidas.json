@@ -1,0 +1,114 @@
+{
+ "gravilha": {
+  "kmh": 41,
+  "metro": 2354,
+  "desenho": {
+   "calls": 102,
+   "tris": 477190
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.4,
+  "desenhoSoftwareMs": 628.3,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 146,
+  "texturas": 20,
+  "resolucao": "1280x720"
+ },
+ "dunas": {
+  "kmh": 86,
+  "metro": 3073,
+  "desenho": {
+   "calls": 114,
+   "tris": 354614
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.3,
+  "desenhoSoftwareMs": 624.2,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 164,
+  "texturas": 27,
+  "resolucao": "1280x720"
+ },
+ "interior": {
+  "kmh": 41,
+  "metro": 2354,
+  "desenho": {
+   "calls": 113,
+   "tris": 489174
+  },
+  "trisCarro": 4404,
+  "simulacaoMs": 0.3,
+  "desenhoSoftwareMs": 618.4,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 160,
+  "texturas": 22,
+  "resolucao": "1280x720"
+ },
+ "carro-gravilha": {
+  "kmh": 41,
+  "metro": 2354,
+  "desenho": {
+   "calls": 99,
+   "tris": 474418
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.4,
+  "desenhoSoftwareMs": 664.1,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 161,
+  "texturas": 20,
+  "resolucao": "1280x720"
+ },
+ "carro-dunas": {
+  "kmh": 86,
+  "metro": 3073,
+  "desenho": {
+   "calls": 110,
+   "tris": 339726
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.3,
+  "desenhoSoftwareMs": 679.3,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 173,
+  "texturas": 27,
+  "resolucao": "1280x720"
+ },
+ "chao": {
+  "kmh": 41,
+  "metro": 2354,
+  "desenho": {
+   "calls": 90,
+   "tris": 465838
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.3,
+  "desenhoSoftwareMs": 512.7,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 154,
+  "texturas": 20,
+  "resolucao": "1280x720"
+ },
+ "panorama": {
+  "kmh": 86,
+  "metro": 3073,
+  "desenho": {
+   "calls": 100,
+   "tris": 327540
+  },
+  "trisCarro": 8964,
+  "simulacaoMs": 0.3,
+  "desenhoSoftwareMs": 550.4,
+  "texturasMB": 8.4,
+  "alvosMB": 118,
+  "geometrias": 152,
+  "texturas": 27,
+  "resolucao": "1280x720"
+ }
+}

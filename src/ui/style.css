@@ -186,3 +186,12 @@ select:focus-visible, input:focus-visible { outline: 4px solid var(--perigo); ou
   .folha h1 { font-size: 30px; margin-bottom: 4px; }
   .bt, .bt.sec { min-height: 44px; margin-top: 6px; font-size: 18px; }
 }
+
+/* telemetria */
+#telemetria { position: fixed; left: 12px; top: 150px; width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 300px); overflow: auto; z-index: 4; padding: 10px 12px; background: rgba(28, 24, 20, .86); color: #f3ead6; font: 12px/1.45 ui-monospace, Consolas, monospace; border-radius: 4px; }
+#telemetria pre { margin: 0 0 6px; white-space: pre-wrap; font: inherit; }
+#telemetria canvas { width: 100%; display: block; }
+#telemetria summary { cursor: pointer; padding: 6px 0; }
+#telemetria label { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 6px; }
+#telemetria input { grid-column: 1 / -1; width: 100%; accent-color: #e9b44c; }
+#telemetria button { font: inherit; color: inherit; background: rgba(243, 234, 214, .14); border: 1px solid rgba(243, 234, 214, .35); border-radius: 3px; padding: 5px 8px; margin: 0 4px 4px 0; cursor: pointer; }

@@ -3,7 +3,7 @@ import { Navigator } from '../src/nav/navigator';
 import { PENALTY, StageRun } from '../src/rally/stageRun';
 import { Autopilot } from '../src/vehicle/autopilot';
 import { FIXED_DT, PhysicsWorld } from '../src/vehicle/physicsWorld';
-import { VehicleSim } from '../src/vehicle/vehicleSim';
+import { createSim } from '../src/physics';
 import type { StageTerrain } from '../src/world/stageTerrain';
 
 const open: PhysicsWorld[] = [];
@@ -15,7 +15,7 @@ export function disposeRun() {
 export async function autoRun(t: StageTerrain, pace: number, careful: boolean, maxTime = 1100, spec: VehicleSpec = ULTIMATE) {
   const phys = await PhysicsWorld.create(t);
   open.push(phys);
-  const car = new VehicleSim(phys, spec), run = new StageRun(t), nav = new Navigator(t.notes);
+  const car = createSim(phys, spec), run = new StageRun(t), nav = new Navigator(t.notes);
   car.damage.enabled = true;
   const p = t.track.pointAt(4);
   car.place(p.x, p.z, p.dx, p.dz);

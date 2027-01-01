@@ -42,9 +42,13 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Recuperar, com penalização | R | B |
 | Câmara | C | Y |
 | Voz do copiloto | V | |
+| Mudanças, com caixa manual | J e K | LB e RB |
+| Telemetria (Ultimate) | F2 | |
 | Pausa | P ou Esc | Start |
 
 Em **Opções** escolhes a qualidade gráfica (Baixa, Média ou Alta) e as sombras. Se o computador não chegar aos 60 fps, o jogo reduz sozinho a qualidade e a resolução.
+
+As ajudas à condução (ABS, tração, estabilidade e caixa automática) ligam-se e desligam-se uma a uma, também nas Opções. Com todas desligadas tens a simulação completa. Com caixa manual, reparar e acertar passam para os cliques dos manípulos do comando.
 
 Em ecrãs táteis surgem botões próprios; tocar no roadbook acerta o conta-quilómetros.
 
@@ -54,7 +58,7 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 
 ## Como se comporta o carro
 
-- **O acelerador solta a traseira** e fecha a curva em derrapagem; levantar o pé endireita o carro.
+- **O acelerador solta a traseira** e faz derrapar; levantar o pé abranda e fecha a curva.
 - **Trava antes de virar**: a travar, o carro vira menos. O travão de mão roda-o em curvas apertadas.
 - Os pneus demoram um instante a responder: nas mudanças de direção, antecipa o volante.
 - Os mais leves (Ultimate, Challenger e SSV) deslizam mais; o Stock e o Camião são mais estáveis e lentos a reagir.
@@ -65,7 +69,8 @@ Cada linha tem a distância total e a parcial, o desenho do cruzamento (entra-se
 src/
   data/      etapas, veículos, pisos, dificuldades e adversários
   world/     terreno por seed, dunas, vegetação, céu, água e aldeias
-  vehicle/   física do veículo (Rapier com raios), danos, modelos e piloto automático
+  physics/   modelo do Ultimate: pneus, suspensão, transmissão, areia e ajudas
+  vehicle/   física dos outros veículos (Rapier com raios), danos, modelos e piloto automático
   nav/       notas, navegador, desenho do roadbook e copiloto
   rally/     cronómetro, penalizações, classificações, bivouac e adversários em pista
   save/      gravação em localStorage
@@ -74,6 +79,8 @@ src/
   ui/ audio/ fx/ core/
 tests/       física, etapas, veículos, rali e gravação
 ```
+
+O modelo físico, os alvos e as medições estão em `docs/fisica.md`; o estado de partida em `docs/diagnostico.md`. Em Treino há uma pista de testes, e F2 mostra a telemetria. `ferramentas/capturas.cjs` repete as capturas de comparação.
 
 Para afinar o jogo, começa por `src/data/stages.ts` (percurso, pisos, hora do dia, tempestades) e `src/data/vehicles.ts` (massa, motor, suspensão, areia). Se mudares a geração de uma etapa, corre `npm test`: o tempo de referência `ref` tem de ficar a menos de 6 % do que o piloto automático faz, porque é dele que saem os tempos dos adversários.
 

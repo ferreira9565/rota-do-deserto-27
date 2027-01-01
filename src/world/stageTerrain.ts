@@ -28,7 +28,7 @@ export class StageTerrain implements Terrain {
   private n: Noise2;
   private near: Nearest = { dist: 0, s: 0, side: 0 };
   private nearB: Nearest = { dist: 0, s: 0, side: 0 };
-  private d = { h: 0, crest: 0 };
+  private d = { h: 0, crest: 0, lee: 0 };
   private bw = Object.fromEntries(BIOMES.map((b) => [b, 0])) as Record<Biome, number>;
   /** Afastamento lateral à linha de base, calculado por progress(). */
   private lateral = 0;
@@ -449,7 +449,7 @@ export class StageTerrain implements Terrain {
     if (erg > 0) {
       duneField(n, x, z, this.gen.dunas, this.d);
       const up = smoothstep(0.1, 0.42, this.d.crest);
-      const soft = up * smoothstep(0.05, 0.35, n.get(x / 40 - 30, z / 40)) * 0.75;
+      const soft = up * Math.max(smoothstep(0.05, 0.35, n.get(x / 40 - 30, z / 40)) * 0.55, this.d.lee);
       out[S.areiaDura] += erg * (1 - up);
       out[S.areiaMole] += erg * soft;
       out[S.duna] += erg * (up - soft);
@@ -547,7 +547,7 @@ export class StageTerrain implements Terrain {
     for (const z of this.zones) if (s > z.from - 6 && s < z.to + 2) v = Math.min(v, (z.limit - 4) / 3.6);
     for (const h of this.hazards) {
       const w = h.kind === 'oued' || h.kind === 'pedras' ? 24 : h.kind === 'agua' ? 18 : 9;
-      if (Math.abs(s - h.s) < w) v = Math.min(v, HAZARD_SPEED[h.kind][h.level - 1] / 3.6);
+      if (Math.abs(s - h.s) < w) v = Math.min(v, ((h.kind === 'vala' ? 0.85 : 1) * HAZARD_SPEED[h.kind][h.level - 1]) / 3.6);
     }
     return v;
   }

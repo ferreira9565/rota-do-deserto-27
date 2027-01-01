@@ -1,4 +1,6 @@
 /** Afinação dos veículos. Unidades SI. Frente = -Z; origem do chassis à altura dos cubos. */
+import type { CarPhys } from '../physics/spec';
+
 export type VehicleId = 'mota' | 'ultimate' | 'stock' | 'challenger' | 'ssv' | 'camiao';
 
 export interface VehicleSpec {
@@ -50,6 +52,8 @@ export interface VehicleSpec {
   camera: { dist: number; height: number; hood: [number, number, number]; eye: [number, number, number] };
   /** Explosões por volta da cambota e grão do motor. */
   sound: { pulses: number; growl: number; bright: number };
+  /** Modelo físico próprio (src/physics); sem ele, o veículo usa o modelo antigo até à fase 5. */
+  phys?: CarPhys;
   /** Tempo face ao Ultimate no mesmo percurso (para os adversários). */
   pace: number;
 }
@@ -72,8 +76,24 @@ export const ULTIMATE: VehicleSpec = {
   },
   topSpeed: 47.2, dragArea: 1.9, brakeG: 1.05,
   steer: { low: 0.6, high: 0.13, rate: 3.6, assist: 0.55 }, rearBias: 0.55, sandSink: 1, gripMul: 1,
+  phys: {
+    // 2010 kg de mínimo (regra T1+ de 2026, gasolina; fonte secundária: racemarket.net) + tripulação + duas rodas suplentes + depósito = 2400 kg
+    mass: { dry: 2010, crew: 160, spares: 90, fuel: 140 },
+    inertia: [3600, 4000, 1500], com: [0.28, 0.02],
+    // rodas completas de 910 a 940 mm; massa não suspensa e rigidez são estimativas
+    tyre: { hubMass: 58, inertia: 7, stiffness: 300000, damping: 1400, relaxX: 0.35, relaxY: 0.55, loadSens: 0.12, grip: 1 },
+    // curso máximo do regulamento: 350 mm
+    suspension: { travel: 0.35, hz: 1.5, bump: 0.32, rebound: 0.46, progressive: 0.6, bypass: 5, antiRollF: 14000, antiRollR: 9000 },
+    // cerca de 360 cv (valor do pedido; não confirmado em fonte)
+    engine: { torque: [[800, 300], [1800, 450], [3000, 555], [4200, 562], [5000, 508], [5600, 452], [6200, 385], [6800, 200]], idle: 950, redline: 6300, inertia: 0.22, drag: [32, 0.13] },
+    gearbox: { gears: [3.39, 2.43, 1.86, 1.52, 1.28, 1.08], reverse: 3.4, final: 5.6, efficiency: 0.88, shiftTime: 0.07, clutch: 1000 },
+    diff: { front: [60, 0.25], rear: [90, 0.4], centre: [120, 0.35], frontShare: 0.5 },
+    brakes: { torque: 13500, frontShare: 0.6, hand: 3800 },
+    steer: { lock: 0.56, rate: 2.6 },
+    dragArea: 1.9, fuelPerMetre: 0.014,
+  },
   camera: { dist: 6.6, height: 2.35, hood: [0, 1.2, -0.95], eye: [-0.3, 1.2, 0.14] },
-  sound: { pulses: 3, growl: 2.4, bright: 1 }, pace: 1,
+  sound: { pulses: 3, growl: 2.4, bright: 1 }, pace: 1.06,
 };
 
 export const VEHICLES: VehicleSpec[] = [

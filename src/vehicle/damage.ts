@@ -81,6 +81,14 @@ export class Damage {
     if (i < 2) this.hurt('direcao', e * dt * 0.28);
   }
 
+  /** Batente no fim do curso: dano proporcional à energia que ele teve de absorver (J). */
+  bump(i: number, joules: number) {
+    const e = Math.max(0, joules - 250) / 1000;
+    this.hurt('suspensao', e * 0.075);
+    if (i < 2) this.hurt('direcao', e * 0.03);
+    this.hurt('motor', Math.max(0, e - 4) * 0.02);
+  }
+
   /** Pancada na carroçaria: variação brusca de velocidade em m/s; `side` >0 = pela direita. */
   crash(dv: number, side: number) {
     const e = Math.max(0, dv - 1.2);

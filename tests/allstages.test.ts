@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { STAGES, targetSeconds, trackLength } from '../src/data/stages';
+import { ULTIMATE } from '../src/data/vehicles';
 import { StageTerrain } from '../src/world/stageTerrain';
 import { autoRun, disposeRun } from './autorun';
 
@@ -17,6 +18,6 @@ describe.concurrent('todas as especiais se terminam', () => {
       expect(r.recover).toBeLessThanOrEqual(1);
       expect(r.tempo).toBeLessThan(targetSeconds(s) * 1.5);
       expect(Math.max(r.suspensao, r.motor, r.direcao)).toBeLessThan(0.85);
-      expect(Math.abs(r.tempo / s.gen!.ref - 1)).toBeLessThan(0.06);
+      expect(Math.abs(r.tempo / (s.gen!.ref * ULTIMATE.pace) - 1)).toBeLessThan(0.06);
     }, 60000);
 });

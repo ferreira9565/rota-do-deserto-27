@@ -1,12 +1,13 @@
 import { clamp } from '../core/math';
 import type { Track } from '../world/track';
-import type { DriveInput, VehicleSim } from './vehicleSim';
+import type { Sim } from '../physics/sim';
+import type { DriveInput } from './vehicleSim';
 
 /** Piloto automático de teste: segue a linha central e abranda para curvas. */
 export class Autopilot {
   private near = { dist: 0, s: 0, side: 0 };
   s = 0;
-  constructor(private track: Track, private car: VehicleSim, private pace = 1, private limit?: (s: number) => number) {}
+  constructor(private track: Track, private car: Sim, private pace = 1, private limit?: (s: number) => number) {}
 
   drive(): DriveInput {
     const { car, track } = this, p = car.curr;

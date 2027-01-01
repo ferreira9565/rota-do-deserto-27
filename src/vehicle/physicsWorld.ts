@@ -1,11 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat';
+import { STEP } from '../physics/clock';
+import { Ruts } from '../physics/ruts';
 import { CHUNK, CHUNK_CELLS, heightGrid, type Terrain } from '../world/terrain';
 
-export const FIXED_DT = 1 / 120;
+export const FIXED_DT = STEP;
 
 /** Mundo Rapier com colisores do terreno e penedos carregados em volta do veículo. */
 export class PhysicsWorld {
   readonly world: RAPIER.World;
+  /** Sulcos na areia, partilhados por quem passa. */
+  readonly ruts = new Ruts();
   private chunks = new Map<string, RAPIER.Collider[]>();
 
   static async create(terrain: Terrain): Promise<PhysicsWorld> {

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Terrain } from './terrain';
+import { STATIONS, type TestTrack } from './testTrack';
 
 /** Balizas do circuito de treino e pórtico de partida. O rali propriamente dito não as terá. */
 export function trainingMarkers(t: Terrain): THREE.Group {
@@ -65,4 +66,17 @@ export function arch(t: Terrain, s: number, text: string): THREE.Group {
   a.position.set(p.x, t.height(p.x, p.z), p.z);
   a.rotation.y = Math.atan2(-p.dx, -p.dz);
   return a;
+}
+
+/** Placas com o nome de cada ensaio da pista de testes. */
+export function stationBoards(t: TestTrack): THREE.Group {
+  const g = new THREE.Group();
+  for (const s of Object.values(STATIONS)) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.2), new THREE.MeshLambertMaterial({ map: labelTexture(s.nome, '#f3ead6', '#33322f', 640, 128, 62), side: THREE.DoubleSide }));
+    const x = s.x + 7, z = s.z - 14;
+    m.position.set(x, t.height(x, z) + 1.9, z);
+    m.castShadow = true;
+    g.add(m);
+  }
+  return g;
 }

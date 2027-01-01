@@ -18,17 +18,22 @@ import { PENALTY, StageRun } from '../rally/stageRun';
 import { LapTimer } from '../training/lap';
 import { DigGame } from '../ui/dig';
 import { $, formatTime, type Hud } from '../ui/hud';
+import { Telemetry } from '../ui/telemetry';
 import { Autopilot } from '../vehicle/autopilot';
 import type { Repair } from '../vehicle/damage';
-import { FIXED_DT, PhysicsWorld } from '../vehicle/physicsWorld';
+import { PhysicsWorld } from '../vehicle/physicsWorld';
 import { PLAYER_LIVERY, VehicleModel } from '../vehicle/vehicleModel';
-import { NO_INPUT, VehicleSim } from '../vehicle/vehicleSim';
+import { CarSim, createSim, type Sim } from '../physics';
+import type { Aids } from '../physics/aids';
+import { FixedClock, STEP } from '../physics/clock';
+import { NO_INPUT, type DriveInput } from '../vehicle/vehicleSim';
 import { stageLandmarks } from '../world/landmarks';
 import type { Palette } from '../world/palette';
 import { Scatter } from '../world/scatter';
 import { Sky } from '../world/sky';
 import { StageTerrain } from '../world/stageTerrain';
-import { trainingMarkers } from '../world/stakes';
+import { stationBoards, trainingMarkers } from '../world/stakes';
+import { TestTrack } from '../world/testTrack';
 import type { Terrain } from '../world/terrain';
 import { TerrainView } from '../world/terrainView';
 import { Water } from '../world/water';
@@ -55,7 +60,7 @@ export interface SessionOpts {
   shadowSize?: number;
   best?: number | null;
   onLap?(time: number): void;
-  onFinish?(run: StageRun, sim: VehicleSim): void;
+  onFinish?(run: StageRun, sim: Sim): void;
 }
 
 const TRAIN_PENALTY = 10;
@@ -64,7 +69,7 @@ const TRAIN_PENALTY = 10;
 export class Session {
   readonly scene = new THREE.Scene();
   readonly rig: CameraRig;
-  readonly sim: VehicleSim;
+  readonly sim: Sim;
   readonly run: StageRun | null = null;
   readonly nav: Navigator | null = null;
   readonly copilot: Copilot;
@@ -97,7 +102,9 @@ export class Session {
   private repair: { job: Repair; left: number } | null = null;
   private near = { dist: 0, s: 0, side: 0 };
   private lastS = 0;
-  private acc = 0;
+  private readonly clock = new FixedClock();
+  private telemetry: Telemetry | null = null;
+  private lastDrive: DriveInput = NO_INPUT;
   private menuT = 0;
   private digHinted = false;
   private lostWarn = -1;
@@ -120,7 +127,7 @@ export class Session {
     this.phys = phys;
     this.stage = terrain instanceof StageTerrain ? terrain : null;
     this.best = o.best ?? null;
-    this.sim = new VehicleSim(phys, spec);
+    this.sim = createSim(phys, spec);
     this.sim.damage.enabled = !!this.stage;
     this.sim.damage.severity = o.level.damage;
     if (o.car) {
@@ -146,7 +153,7 @@ export class Session {
     g.uCloud.value = palette.clouds;
     g.uCarSize.value.set(spec.halfTrack + (spec.bike ? 0.1 : 0.35), (spec.rearZ - spec.frontZ) / 2 + 0.75, 1);
     this.scene.add(this.sky.group, this.ground.group, this.scatter.group, this.model.root, this.dust.points, this.trails.group);
-    this.scene.add(this.stage ? stageLandmarks(this.stage) : trainingMarkers(terrain));
+    this.scene.add(this.stage ? stageLandmarks(this.stage) : terrain instanceof TestTrack ? stationBoards(terrain) : trainingMarkers(terrain));
 
     if (this.stage) {
       this.water = new Water(this.stage, palette.skyTop);
@@ -224,6 +231,25 @@ export class Session {
     r.quaternion.copy(this.qa.set(a.qx, a.qy, a.qz, a.qw)).slerp(this.qb.set(b.qx, b.qy, b.qz, b.qw), alpha);
   }
 
+  setAids(a: Aids) {
+    if (this.sim instanceof CarSim) this.sim.aids = { ...a };
+  }
+
+  private toggleTelemetry() {
+    if (this.telemetry) {
+      this.telemetry.dispose();
+      this.telemetry = null;
+    } else if (this.sim instanceof CarSim) this.telemetry = new Telemetry(this.sim, this.o.terrain instanceof TestTrack ? (x, z, dx, dz) => this.jump(x, z, dx, dz) : null);
+    else this.hud.say('A telemetria só existe no Ultimate, por enquanto');
+  }
+
+  /** Leva o carro para outra zona da pista de testes. */
+  private jump(x: number, z: number, dx: number, dz: number) {
+    this.sim.place(x, z, dx, dz);
+    this.pose(1);
+    this.rig.snap(this.model.root);
+  }
+
   action(a: Action) {
     const { hud, sim, nav } = this;
     if (a === 'camera') {
@@ -231,7 +257,8 @@ export class Session {
       this.setRunning(true);
       this.rig.snap(this.model.root);
       hud.say(CAMERAS[this.rig.mode], 1);
-    } else if (a === 'recover') this.recover();
+    } else if (a === 'telemetry') this.toggleTelemetry();
+    else if (a === 'recover') this.recover();
     else if (a === 'dig') {
       if (this.dig.active) this.dig.hit();
       else if (sim.stuck) this.dig.open();
@@ -422,17 +449,19 @@ export class Session {
     }
     this.fallen = Math.max(0, this.fallen - dt);
     const blocked = this.fallen > 0 || this.countdown > 0 || this.dig.active || !!this.repair;
-    const drive = blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? (this.mustStop ? { ...NO_INPUT, brake: this.sim.speed > 0.8 ? 1 : 0, handbrake: this.sim.speed <= 0.8 } : this.auto.drive()) : this.input.read(dt);
+    // lido a cada passo da física: o resultado não depende da taxa de fotogramas
+    const read = (): DriveInput => blocked ? { ...NO_INPUT, handbrake: !this.dig.active } : this.auto ? (this.mustStop ? { ...NO_INPUT, brake: this.sim.speed > 0.8 ? 1 : 0, handbrake: this.sim.speed <= 0.8 } : this.auto.drive()) : this.input.read(STEP);
+    let drive: DriveInput = this.lastDrive;
     this.dig.update(dt);
     if (this.auto) this.assist(dt);
-    this.acc += dt;
-    while (this.acc >= FIXED_DT) {
-      this.acc -= FIXED_DT;
+    this.clock.advance(dt, () => {
+      drive = read();
       phys.update(sim.curr.x, sim.curr.z);
       sim.step(drive);
       phys.step();
       sim.afterStep();
-    }
+    });
+    this.lastDrive = drive;
     this.model.setBrake((drive.brake > 0.1 && sim.gear >= 0) || drive.handbrake);
     const track = this.o.terrain.track;
     track.nearest(sim.curr.x, sim.curr.z, this.near);
@@ -495,6 +524,13 @@ export class Session {
       for (let i = 0; i < Math.min(hit, 12) * 2; i++)
         this.dust.emit(p.x + (r() - 0.5) * 3, p.y - 0.2, p.z + (r() - 0.5) * 4, (r() - 0.5) * 6, 1 + r() * 2, (r() - 0.5) * 6, 2.4, 1.6, 0.35, this.dustCol);
     }
+    let buzz = 0, slide = 0;
+    for (const w of sim.wheels)
+      if (w.grounded) {
+        buzz += (SURFACES[sim.mainSurface].rough * Math.min(Math.abs(w.vLong), 30)) / 4;
+        slide += Math.min(1, (Math.abs(w.slip) + Math.abs(w.vLat)) / 10) / 4;
+      }
+    this.input.rumble(Math.min(1, hit / 7) + buzz * 0.25, buzz * 0.5 + slide * 0.35);
     if (hit > 5 && !this.stage) hud.say(hit > 8 ? 'Aterragem violenta: numa etapa partias a suspensão' : 'Aterragem dura', 2.4, hit > 8);
     if (sim.stuck && !this.dig.active && !this.digHinted) {
       this.dig.open();
@@ -515,7 +551,7 @@ export class Session {
     const { rig, model, sim, hud } = this;
     if (state === 'drive') this.simulate(dt);
     if (state !== 'pause') this.dust.update(dt);
-    this.pose(this.acc / FIXED_DT);
+    this.pose(this.clock.alpha);
     model.update(sim, dt);
     if (state === 'menu') {
       this.menuT += dt;
@@ -550,10 +586,12 @@ export class Session {
       }
       model.drawScreen(Math.round(Math.abs(sim.forwardSpeed) * 3.6), Math.round(sim.heading) % 360, sim.gear < 0 ? 'R' : String(sim.gear + 1));
     }
+    this.telemetry?.update(dt);
     this.sound.update(sim, state !== 'drive', this.storm);
   }
 
   dispose() {
+    this.telemetry?.dispose();
     this.copilot.stop();
     this.dig.dispose();
     this.cancelRepair();

@@ -3,6 +3,7 @@ import { clamp, clamp01, lerp, smoothstep } from '../core/math';
 import { Noise2 } from '../core/noise';
 import { N_SURF, PRESSURES, S, SURFACES, type Pressure } from '../data/surfaces';
 import type { VehicleSpec } from '../data/vehicles';
+import type { Sim } from '../physics/sim';
 import { Damage } from './damage';
 import { FIXED_DT, type PhysicsWorld } from './physicsWorld';
 
@@ -12,6 +13,8 @@ export interface DriveInput {
   /** -1 esquerda, +1 direita. */
   steer: number;
   handbrake: boolean;
+  /** Pedido de mudança na caixa manual. */
+  shift?: -1 | 0 | 1;
 }
 
 /** Perda de aderência com a carga, comprimento de relaxação do pneu (m) e vantagem do eixo traseiro. */
@@ -61,7 +64,7 @@ export class Wheel {
 export interface Pose { x: number; y: number; z: number; qx: number; qy: number; qz: number; qw: number }
 
 /** Simulação de um veículo de quatro rodas. Sem dependências de desenho: corre em Node. */
-export class VehicleSim {
+export class VehicleSim implements Sim {
   readonly body: RAPIER.RigidBody;
   readonly wheels: Wheel[];
   readonly prev: Pose = { x: 0, y: 0, z: 0, qx: 0, qy: 0, qz: 0, qw: 1 };

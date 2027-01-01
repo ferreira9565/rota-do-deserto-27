@@ -1,6 +1,6 @@
 import { clamp01 } from '../core/math';
 import { S, SURFACES } from '../data/surfaces';
-import type { VehicleSim } from '../vehicle/vehicleSim';
+import type { Sim } from '../physics/sim';
 
 /** Motor, piso, vento e avisos, tudo sintetizado. */
 export class EngineSound {
@@ -81,7 +81,7 @@ export class EngineSound {
     }
   }
 
-  update(sim: VehicleSim, muted: boolean, storm = 0) {
+  update(sim: Sim, muted: boolean, storm = 0) {
     const c = this.ctx;
     if (!c) return;
     const t = c.currentTime, f = (sim.rpm / 60) * sim.spec.sound.pulses;

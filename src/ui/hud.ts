@@ -1,7 +1,7 @@
 import { PRESSURES, S, SURFACES } from '../data/surfaces';
 import { drawCompass } from './compass';
 import type { Damage } from '../vehicle/damage';
-import type { VehicleSim } from '../vehicle/vehicleSim';
+import type { Sim } from '../physics/sim';
 
 export const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -86,7 +86,7 @@ export class Hud {
     for (const id of ['zona', 'seta', 'd-temp']) $(id).hidden = true;
   }
 
-  update(sim: VehicleSim, time: number, info: string, dt: number) {
+  update(sim: Sim, time: number, info: string, dt: number) {
     const now = performance.now();
     if (now > this.captionUntil) $('legenda').classList.remove('on');
     if (now > this.bigUntil) $('grande').classList.remove('on');

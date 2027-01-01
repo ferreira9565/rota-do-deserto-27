@@ -15,7 +15,7 @@ export class TrainingTerrain implements Terrain {
   readonly palms = [];
   private n: Noise2;
   private near: Nearest = { dist: 0, s: 0, side: 0 };
-  private d = { h: 0, crest: 0 };
+  private d = { h: 0, crest: 0, lee: 0 };
   private z2 = { rock: 0, dune: 0 };
 
   constructor(readonly seed = 2027) {
@@ -102,7 +102,7 @@ export class TrainingTerrain implements Terrain {
     if (dune > 0) {
       duneField(this.n, x, z, 14, this.d);
       const up = smoothstep(0.1, 0.42, this.d.crest);
-      const soft = up * smoothstep(0.02, 0.3, this.n.get(x / 40 - 30, z / 40)) * 0.8;
+      const soft = up * Math.max(smoothstep(0.02, 0.3, this.n.get(x / 40 - 30, z / 40)) * 0.55, this.d.lee);
       out[S.areiaDura] += dune * (1 - up);
       out[S.areiaMole] = dune * soft;
       out[S.duna] = dune * (up - soft);

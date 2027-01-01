@@ -20,6 +20,7 @@ export const KEYS = `<table class="teclas">
   <tr><td><kbd>Q</kbd> <kbd>T</kbd></td><td>Pressão dos pneus (até 20 km/h)</td></tr>
   <tr><td><kbd>G</kbd> <kbd>E</kbd></td><td>Reparar parado, cavar atascado</td></tr>
   <tr><td><kbd>R</kbd></td><td>Recuperar para a pista, com penalização</td></tr>
+  <tr><td><kbd>J</kbd> <kbd>K</kbd> <kbd>F2</kbd></td><td>Reduzir e subir com caixa manual, painel de telemetria</td></tr>
   <tr><td><kbd>C</kbd> <kbd>V</kbd> <kbd>P</kbd></td><td>Câmara, voz do copiloto, pausa</td></tr></table>`;
 
 export function titleScreen(save: Rally | null): string {
@@ -33,12 +34,13 @@ export function titleScreen(save: Rally | null): string {
 
 const meter = (n: string, v: number) => `<div class="med"><span>${n}</span><i class="est"><u style="width:${Math.round(v * 100)}%"></u></i></div>`;
 
-export function setupScreen(kind: 'rali' | 'etapa' | 'treino', cat: VehicleId, level: DifficultyId, stage: string, save: Rally | null, best: number | null): string {
+export function setupScreen(kind: 'rali' | 'etapa' | 'treino', cat: VehicleId, level: DifficultyId, stage: string, save: Rally | null, best: number | null, place = 'circuito'): string {
   const v = vehicleById(cat), title = { rali: 'Rali completo', etapa: 'Etapa única', treino: 'Treino' }[kind];
   const s = STAGES.find((q) => q.id === stage)!;
   const opts = STAGES.filter((q) => q.gen).map((q) => `<option value="${q.id}" ${q.id === stage ? 'selected' : ''}>${q.nome}: ${q.percurso}</option>`).join('');
   return `<h1>${title}</h1>
     ${kind === 'etapa' ? `<label class="campo">Etapa<select id="s-etapa">${opts}</select></label><p class="linha">${s.terreno}. ${s.especialKm} km de especial, cerca de ${Math.round(targetSeconds(s) / 60)} min.${best ? ` O teu melhor: ${formatTime(best)}.` : ''}</p>` : ''}
+    ${kind === 'treino' ? `<div class="escolha" role="group" aria-label="Local">${[['circuito', 'Circuito de treino'], ['testes', 'Pista de testes']].map(([q, n]) => `<button data-l="${q}" aria-pressed="${q === place}">${n}</button>`).join('')}</div>` : ''}
     <div class="escolha" role="group" aria-label="Veículo">${VEHICLES.map((q) => `<button data-v="${q.id}" aria-pressed="${q.id === cat}">${q.nome}</button>`).join('')}</div>
     <p class="linha">${v.descricao}</p>
     ${meter('Velocidade', (v.topSpeed * 3.6 - 90) / 85)}${meter('Areia', (1.55 - v.sandSink) / 1.1)}${meter('Resistência', (v.bike ? 0.7 : v.tough) / 1.5)}
@@ -142,6 +144,9 @@ export function optionsScreen(o: Options): string {
   return `<h1>Opções</h1>${range('o-som', 'Volume do jogo', o.som)}${range('o-voz', 'Volume do copiloto', o.vozVolume)}
     ${check('o-vozon', 'Voz do copiloto (as legendas ficam sempre)', o.voz)}${check('o-sombras', 'Sombras', o.sombras)}
     <label class="campo">Qualidade gráfica (baixa se o jogo estiver lento)<select id="o-qualidade">${QUALITIES.map((q, i) => `<option value="${i}" ${i === o.qualidade ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
-    ${KEYS}<p class="linha">Comando: manípulo esquerdo vira, gatilhos aceleram e travam, A trava de mão, B recupera, X cava, Y muda a câmara, LB repara, RB acerta o conta-quilómetros, cruzeta para a pressão e ±10 m.</p>
+    <h2>Condução</h2><p class="linha">Ajudas desligáveis uma a uma; sem nenhuma, tens a simulação completa. Por agora só contam no Ultimate.</p>
+    <div class="escolha" role="group" aria-label="Modo"><button id="o-sim" aria-pressed="${![o.abs, o.tracao, o.estabilidade, o.caixa].some(Boolean)}">Simulação</button><button id="o-assist" aria-pressed="${[o.abs, o.tracao, o.estabilidade, o.caixa].every(Boolean)}">Assistido</button></div>
+    ${check('o-abs', 'ABS: trava sem bloquear as rodas', o.abs)}${check('o-tracao', 'Controlo de tração: corta o gás quando patinas', o.tracao)}${check('o-estabilidade', 'Estabilidade: trava uma roda quando a traseira foge', o.estabilidade)}${check('o-caixa', 'Caixa automática (manual: J reduz, K sobe)', o.caixa)}${check('o-vibracao', 'Vibração do comando', o.vibracao)}
+    ${KEYS}<p class="linha">Comando: manípulo esquerdo vira, gatilhos aceleram e travam, A trava de mão, B recupera, X cava, Y muda a câmara, LB repara, RB acerta o conta-quilómetros, cruzeta para a pressão e ±10 m. Com caixa manual, LB e RB mudam de velocidade, e reparar e acertar passam para os cliques dos manípulos.</p>
     <button class="bt" id="b-voltar">Voltar</button>`;
 }

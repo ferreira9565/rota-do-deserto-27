@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { VehicleSim } from '../vehicle/vehicleSim';
+import type { Sim } from '../physics/sim';
 
 const SEG = 1400;
 const GAP = 0.45;
@@ -51,7 +51,7 @@ export class Trails {
     }
   }
 
-  update(sim: VehicleSim) {
+  update(sim: Sim) {
     const wheels = sim.spec.bike ? [sim.wheels[0], sim.wheels[2]] : sim.wheels;
     wheels.forEach((w, k) => {
       const r = this.ribbons[k], c = w.contact;

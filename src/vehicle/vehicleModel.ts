@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { VehicleSpec } from '../data/vehicles';
-import type { VehicleSim } from './vehicleSim';
+import type { Sim } from '../physics/sim';
 
 export interface Livery { base: string; accent: string; trim: string; num: number }
 export const PLAYER_LIVERY: Livery = { base: '#efe5cf', accent: '#d3401d', trim: '#143c46', num: 27 };
@@ -494,7 +494,7 @@ export class VehicleModel {
     for (const w of this.wheels) w.spin.visible = !on || !this.spec.bike;
   }
 
-  update(sim: VehicleSim, dt: number) {
+  update(sim: Sim, dt: number) {
     for (const o of this.wheels) {
       const w = sim.wheels[o.i], len = this.spec.bike ? (w.len + sim.wheels[o.i + 1].len) / 2 : w.len;
       this.placeWheel(o, this.hardpointY - len, w.steer * (this.spec.bike ? 1.6 : 1), w.spin, Math.min(1, dt * 40));

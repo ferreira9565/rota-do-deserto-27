@@ -1,14 +1,17 @@
 import type { DriveInput } from '../vehicle/vehicleSim';
 import { clamp } from './math';
 
-export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice';
+export type Action = 'camera' | 'recover' | 'pause' | 'dig' | 'pressDown' | 'pressUp' | 'sync' | 'odoMinus' | 'odoPlus' | 'repair' | 'voice' | 'telemetry' | 'gearUp' | 'gearDown';
 
 const KEYS: Record<string, Action> = {
   KeyC: 'camera', KeyR: 'recover', KeyP: 'pause', Escape: 'pause', KeyE: 'dig', KeyQ: 'pressDown', KeyT: 'pressUp',
-  KeyF: 'sync', KeyZ: 'odoMinus', KeyX: 'odoPlus', KeyG: 'repair', KeyV: 'voice',
+  KeyF: 'sync', KeyZ: 'odoMinus', KeyX: 'odoPlus', KeyG: 'repair', KeyV: 'voice', F2: 'telemetry', KeyK: 'gearUp', KeyJ: 'gearDown',
 };
 /** Botões do comando (mapa normalizado). */
 const PAD: [number, Action][] = [[3, 'camera'], [1, 'recover'], [9, 'pause'], [2, 'dig'], [14, 'pressDown'], [15, 'pressUp'], [5, 'sync'], [13, 'odoMinus'], [12, 'odoPlus'], [4, 'repair']];
+
+/** Com caixa manual, os botões de cima mudam de velocidade e estes dois passam para os manípulos. */
+const PAD_MANUAL: [number, Action][] = [...PAD.filter(([, a]) => a !== 'sync' && a !== 'repair'), [5, 'gearUp'], [4, 'gearDown'], [11, 'sync'], [10, 'repair']];
 
 /** Junta teclado, comando e toque num único estado de condução. */
 export class Input {
@@ -16,6 +19,10 @@ export class Input {
   private down = new Set<string>();
   private pad = new Set<Action>();
   private steer = 0;
+  private shift: -1 | 0 | 1 = 0;
+  private rumbleAt = 0;
+  manual = false;
+  vibrate = true;
   onAction: (a: Action) => void = () => {};
   /** Navegação nos menus com o comando. */
   onMenu: (a: 'next' | 'prev' | 'ok' | 'back') => void = () => {};
@@ -30,7 +37,8 @@ export class Input {
       if (e.repeat || (e.target as HTMLElement).matches?.('select, input')) return;
       this.down.add(e.code);
       const a = KEYS[e.code];
-      if (a) this.onAction(a);
+      if (e.code === 'F2') e.preventDefault();
+      if (a) this.fire(a);
     });
     addEventListener('keyup', (e) => this.down.delete(e.code));
     addEventListener('blur', () => this.down.clear());
@@ -50,6 +58,20 @@ export class Input {
     else if (now) this.onMenu(now as 'ok');
   }
 
+  private fire(a: Action) {
+    if (a === 'gearUp' || a === 'gearDown') this.shift = this.manual ? (a === 'gearUp' ? 1 : -1) : 0;
+    else this.onAction(a);
+  }
+
+  /** Vibração do comando: `strong` motor grave, `weak` motor fino, 0 a 1. */
+  rumble(strong: number, weak: number) {
+    const now = performance.now();
+    if (!this.vibrate || now < this.rumbleAt || strong + weak < 0.02) return;
+    this.rumbleAt = now + 70;
+    const g = navigator.getGamepads?.().find((p) => p && p.connected);
+    void g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: 90, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })?.catch(() => {});
+  }
+
   private k(...c: string[]) {
     return c.some((x) => this.down.has(x));
   }
@@ -65,7 +87,9 @@ export class Input {
       brake: this.k('KeyS', 'ArrowDown') || t.brake ? 1 : 0,
       steer: this.steer,
       handbrake: this.k('Space'),
+      shift: this.shift,
     };
+    this.shift = 0;
     const g = navigator.getGamepads?.().find((p) => p && p.connected);
     if (g) {
       const x = g.axes[0] ?? 0, dz = 0.12;
@@ -76,9 +100,9 @@ export class Input {
       out.throttle = Math.max(out.throttle, g.buttons[7]?.value ?? 0);
       out.brake = Math.max(out.brake, g.buttons[6]?.value ?? 0);
       out.handbrake ||= g.buttons[0]?.pressed ?? false;
-      for (const [b, a] of PAD) {
+      for (const [b, a] of this.manual ? PAD_MANUAL : PAD) {
         const on = g.buttons[b]?.pressed ?? false;
-        if (on && !this.pad.has(a)) this.onAction(a);
+        if (on && !this.pad.has(a)) this.fire(a);
         on ? this.pad.add(a) : this.pad.delete(a);
       }
     }
