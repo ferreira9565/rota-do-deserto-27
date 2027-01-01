@@ -95,6 +95,22 @@ Média de nove especiais, com o piloto automático a fundo e sem abrandar para o
 
 A 14 m da pista, a fundo sobre a hamada, ainda há cerca de dois saltos por quilómetro. `tests/jumps.test.ts` guarda estes limites em seis etapas, com o Ultimate e o Stock.
 
+### Dunas
+
+Queixa seguinte: nas dunas o carro levava energia a mais para a velocidade, e os saltos eram grandes demais. Eram duas causas, ambas do terreno e do piso:
+
+- **A crista era uma rampa.** O barlavento subia sempre até ao cimo e cortava a direito. Agora deita-se antes da crista, que dobra com 30 m de raio, e a face desce a 24°.
+- **A areia quase não travava.** A 80 km/h, sem gás, perdia-se só 0,5 m/s em cada segundo. A resistência da duna passou de 5 para 12,5 % do peso e a da areia mole de 7 para 17 %.
+
+Na etapa 4, no mesmo sítio e com o Ultimate:
+
+| | Antes | Agora |
+| --- | --- | --- |
+| A 50 km/h: comprimento e altura do salto | 23 a 25 m, 6 a 8 m | cerca de 10 m, 0,7 m |
+| A 70 km/h | 26 a 38 m, 8 a 11 m | 18 a 23 m, 2 a 3,4 m |
+
+`tests/dunes.test.ts` guarda os limites. Não entrou nenhuma força artificial. **Por estimativa:** os valores de resistência da areia, tirados da ordem de grandeza publicada para pneus em areia solta.
+
 ## Suspensão e pneus
 
 Terceira queixa, e certa: a suspensão era rígida e quem trabalhava era o pneu. O amortecedor fazia força em proporção direta com a velocidade, por isso numa pedra ou numa lomba curta ficava quase bloqueado e a roda levava o carro atrás. O pneu, a 1,6 bar, devolvia a pancada.

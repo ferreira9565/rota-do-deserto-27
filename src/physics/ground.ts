@@ -8,9 +8,9 @@ import { N_SURF, PRESSURES, SURFACES, type Pressure } from '../data/surfaces';
 export const SOIL = [
   { mu: 0.66, slide: 0.84, kp: 0.15, ap: 11, roll: 0.024 },
   { mu: 0.84, slide: 0.8, kp: 0.1, ap: 8, roll: 0.02 },
-  { mu: 0.63, slide: 0.88, kp: 0.18, ap: 12, roll: 0.034 },
-  { mu: 0.56, slide: 0.95, kp: 0.4, ap: 17, roll: 0.07 },
-  { mu: 0.58, slide: 0.93, kp: 0.3, ap: 15, roll: 0.05 },
+  { mu: 0.63, slide: 0.88, kp: 0.18, ap: 12, roll: 0.045 },
+  { mu: 0.56, slide: 0.95, kp: 0.4, ap: 17, roll: 0.17 },
+  { mu: 0.58, slide: 0.93, kp: 0.3, ap: 15, roll: 0.125 },
   { mu: 0.45, slide: 0.85, kp: 0.15, ap: 12, roll: 0.15 },
 ] as const;
 
@@ -54,5 +54,8 @@ export function sinkStep(sink: number, p: Patch, pressure: Pressure, flotation: 
   return clamp(sink + (dig + (rest - sink) * (0.05 + 0.75 * av)) * dt, 0, 0.4);
 }
 
-/** Resistência ao rolamento, como fração da carga: compactar e empurrar areia custa mais do que rolar. */
-export const rolling = (p: Patch, sink: number, v: number) => p.roll * (1 - 0.5 * smoothstep(4, 22, Math.abs(v)) * clamp01(p.soft * 2)) + p.soft * 1.15 * sink;
+/**
+ * Resistência ao rolamento, como fração da carga: compactar e empurrar areia custa muito mais do que rolar.
+ * É ela que gasta a energia do carro nas dunas: sem gás, em areia solta, perde-se perto de 2 m/s a cada segundo. Com andamento o pneu flutua e custa menos.
+ */
+export const rolling = (p: Patch, sink: number, v: number) => p.roll * (1 - 0.3 * smoothstep(4, 22, Math.abs(v)) * clamp01(p.soft * 2)) + p.soft * 1.15 * sink;

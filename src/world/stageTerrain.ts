@@ -440,7 +440,7 @@ export class StageTerrain implements Terrain {
     }
     if (planalto > 0) h += planalto * (n.get(x / 240, z / 240) * 3 + n.get(x / 60, z / 60) * 0.6 + n.get(x / 17, z / 17) * 0.12);
     if (dunetas > 0) {
-      duneField(n, x * 1.9, z * 1.9, 4, this.d);
+      duneField(n, x, z, 4, this.d, 1.9);
       h += dunetas * this.d.h;
     }
     if (desfiladeiro > 0) h += desfiladeiro * (n.get(x / 70, z / 70) * 1.4 + n.get(x / 24, z / 24) * 0.4);
@@ -557,7 +557,7 @@ export class StageTerrain implements Terrain {
       out[S.gravilha] += planalto * (1 - sand);
     }
     if (dunetas > 0) {
-      duneField(n, x * 1.9, z * 1.9, 4, this.d);
+      duneField(n, x, z, 4, this.d, 1.9);
       const up = smoothstep(0.12, 0.5, this.d.crest) * (1 - mark * 0.5);
       out[S.duna] += dunetas * up;
       out[S.areiaDura] += dunetas * (1 - up);
