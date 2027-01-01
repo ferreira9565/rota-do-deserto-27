@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { loadAssets } from './gfx/assets';
 import { Pacer } from './gfx/pacer';
-import { Post, type Quality } from './gfx/post';
+import { Post, QUALITIES, type Quality } from './gfx/post';
 import { loadBrands } from './vehicle/skin';
 import './ui/style.css';
 import './ui/menus.css';
@@ -22,6 +22,7 @@ import {
 import { Save } from './save/storage';
 import { bivouacScreen, dayScreen, finalScreen, KEYS, optionsScreen, resultScreen, setupScreen, singleScreen, titleScreen } from './ui/screens';
 import { $, Hud } from './ui/hud';
+import { Meter } from './ui/meter';
 import { nearest } from './ui/roam';
 import { header, photo, stageCard, strip, vehicleCard, waiting } from './ui/showroom';
 import type { Part } from './vehicle/damage';
@@ -57,7 +58,8 @@ async function boot() {
   };
   renderer.shadowMap.enabled = opt.sombras;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  const pacer = new Pacer();
+  const pacer = new Pacer(), meter = new Meter(renderer);
+  meter.on = opt.medidor;
   const post = new Post(renderer, matchMedia('(pointer: coarse)').matches ? (Math.min(opt.qualidade, 1) as Quality) : opt.qualidade);
   post.motion = opt.arrasto;
   post.vivid = opt.cor;
@@ -136,6 +138,7 @@ async function boot() {
     session = await Session.create(o, hud, sound, input);
     session.attach(renderer);
     post.reset(session.exposure);
+    meter.stats.reset();
     assist();
     resize();
     Object.assign(window, { __jogo: { session, renderer, post, pacer, garage } });
@@ -239,6 +242,7 @@ async function boot() {
     wire('o-qualidade', (e) => {
       post.quality = opt.qualidade = Number(e.value) as Quality;
       pacer.reset();
+      meter.stats.reset();
       resize();
     });
     wire('o-dinamica', (e) => {
@@ -246,6 +250,7 @@ async function boot() {
       pacer.reset();
       resize();
     });
+    wire('o-medidor', (e) => (meter.on = opt.medidor = e.checked));
     wire('o-cor', (e) => (post.vivid = opt.cor = Number(e.value)));
     wire('o-papel', (e) => $('hud').classList.toggle('papel', (opt.papel = e.checked)));
     wire('o-painel', (e) => {
@@ -471,6 +476,12 @@ async function boot() {
     addEventListener('pointermove', move);
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, end);
   });
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'F3' || e.repeat) return;
+    e.preventDefault();
+    meter.on = opt.medidor = !opt.medidor;
+    save.saveOptions(opt);
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && state === 'drive') pause();
   });
@@ -491,6 +502,7 @@ async function boot() {
     session.frame(Math.min(raw, 0.1), state, renderer.domElement.height);
     if (!session) return;
     session.render(post, Math.min(raw, 0.1));
+    if (state === 'drive') meter.tick(raw, opt.dinamica ? pacer.scale : 1, QUALITIES[post.quality]);
     // se a placa não chega aos 60 fps, baixa primeiro a resolução e só depois a qualidade
     const todo = state === 'drive' && opt.dinamica ? pacer.tick(raw) : null;
     if (todo === 'qualidade' && post.quality > 0) {

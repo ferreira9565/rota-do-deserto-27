@@ -19,7 +19,7 @@ export const KEYS = `<table class="teclas">
   <tr><td><kbd>Q</kbd> <kbd>T</kbd></td><td>Pressão dos pneus (até 20 km/h)</td></tr>
   <tr><td><kbd>G</kbd> <kbd>E</kbd></td><td>Reparar parado, cavar atascado</td></tr>
   <tr><td><kbd>R</kbd></td><td>Recuperar para a pista, com penalização</td></tr>
-  <tr><td><kbd>J</kbd> <kbd>K</kbd> <kbd>F2</kbd></td><td>Reduzir e subir com caixa manual, painel de telemetria</td></tr>
+  <tr><td><kbd>J</kbd> <kbd>K</kbd> <kbd>F2</kbd> <kbd>F3</kbd></td><td>Reduzir e subir com caixa manual, painel de telemetria, imagens por segundo</td></tr>
   <tr><td><kbd>C</kbd> <kbd>B</kbd> <kbd>V</kbd> <kbd>P</kbd></td><td>Câmara, roadbook em papel, voz do copiloto, pausa</td></tr></table>`;
 
 /** Nome grande do veículo: marca em cima, modelo em baixo. */
@@ -148,7 +148,7 @@ export function optionsScreen(o: Options): string {
   const quality = `<label class="campo">Qualidade gráfica<select id="o-qualidade">${QUALITIES.map((q, i) => `<option value="${i}" ${i === o.qualidade ? 'selected' : ''}>${q}</option>`).join('')}</select></label>`;
   return `<div class="duas"><div><h1>Opções</h1><h2>Som</h2>${range('o-som', 'Volume do jogo', o.som)}${range('o-voz', 'Volume do copiloto', o.vozVolume)}${check('o-vozon', 'Voz do copiloto (as legendas ficam sempre)', o.voz)}
     <h2>Imagem</h2>${quality}${range('o-cor', 'Cor e contraste', o.cor)}${range('o-painel', 'Tamanho das indicações no ecrã', o.painel, 0.8, 1.3)}
-    ${check('o-sombras', 'Sombras', o.sombras)}${check('o-arrasto', 'Arrasto de movimento (só em qualidade alta)', o.arrasto)}${check('o-dinamica', 'Resolução dinâmica: baixa a nitidez para manter 60 imagens por segundo', o.dinamica)}${check('o-papel', 'Roadbook em papel no ecrã, além dos pictogramas (tecla B)', o.papel)}
+    ${check('o-sombras', 'Sombras', o.sombras)}${check('o-arrasto', 'Arrasto de movimento (só em qualidade alta)', o.arrasto)}${check('o-dinamica', 'Resolução dinâmica: baixa a nitidez para manter 60 imagens por segundo', o.dinamica)}${check('o-medidor', 'Mostrar imagens por segundo (tecla F3)', o.medidor)}${check('o-papel', 'Roadbook em papel no ecrã, além dos pictogramas (tecla B)', o.papel)}
     <button class="bt" id="b-voltar">Voltar</button></div>
     <div><h2>Condução</h2><p class="linha">Ajudas desligáveis uma a uma; sem nenhuma, tens a simulação completa. Não contam na mota.</p>
     <div class="escolha par" role="group" aria-label="Modo"><button id="o-sim" aria-pressed="${![o.abs, o.tracao, o.estabilidade, o.caixa].some(Boolean)}">Simulação</button><button id="o-assist" aria-pressed="${[o.abs, o.tracao, o.estabilidade, o.caixa].every(Boolean)}">Assistido</button></div>

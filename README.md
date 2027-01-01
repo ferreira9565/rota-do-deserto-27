@@ -46,6 +46,7 @@ Seis veículos (Mota, Ultimate, Stock, Challenger, SSV e Camião) e três nívei
 | Voz do copiloto | V | |
 | Mudanças, com caixa manual | J e K | LB e RB |
 | Telemetria (Ultimate) | F2 | |
+| Imagens por segundo | F3 | |
 | Pausa | P ou Esc | Start |
 
 O jogo abre na **oficina**: à esquerda o que podes fazer, à direita a ficha do veículo, em baixo os seis veículos. Arrasta para rodar o que está ao centro. As notas da ficha saem dos números do modelo físico.

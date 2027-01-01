@@ -27,10 +27,12 @@ export interface Options {
   vibracao: boolean;
   /** Baixa a resolução quando o jogo não chega aos 60 fps. */
   dinamica: boolean;
+  /** Medidor de fluidez no ecrã. */
+  medidor: boolean;
   /** 0 baixa, 1 média, 2 alta. */
   qualidade: Quality;
 }
-export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true, arrasto: true, papel: false, abs: true, tracao: true, estabilidade: true, caixa: true, vibracao: true, dinamica: true, cor: 0.5, painel: 1, qualidade: 2 };
+export const DEFAULTS: Options = { level: 'normal', cat: 'ultimate', voz: true, som: 0.8, vozVolume: 1, sombras: true, arrasto: true, papel: false, abs: true, tracao: true, estabilidade: true, caixa: true, vibracao: true, dinamica: true, medidor: false, cor: 0.5, painel: 1, qualidade: 2 };
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 const RALLY = 'rd27.rali', OPTIONS = 'rd27.opcoes', BEST = 'rd27.recorde.';

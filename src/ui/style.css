@@ -140,6 +140,14 @@ mark { background: var(--marcador); color: #16181a; font-weight: 700; padding: 1
 }
 
 /* telemetria */
+#medidor { position: fixed; right: 16px; top: 46%; z-index: 4; max-width: 260px; padding: 6px 10px; background: rgba(20, 22, 24, .72); color: #fff; font: 12px/1.4 ui-monospace, Consolas, monospace; text-align: right; pointer-events: none; }
+#medidor b { font-size: 20px; }
+#medidor small { opacity: .75; font-size: 10px; overflow-wrap: anywhere; }
+@media (pointer: coarse) {
+  #medidor { right: auto; left: 14px; top: 64px; text-align: left; font-size: 11px; padding: 4px 8px; }
+  #medidor b { font-size: 16px; }
+  #medidor small { display: none; }
+}
 #telemetria { position: fixed; left: 12px; top: 150px; width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 300px); overflow: auto; z-index: 4; padding: 10px 12px; background: rgba(28, 24, 20, .86); color: #f3ead6; font: 12px/1.45 ui-monospace, Consolas, monospace; border-radius: 4px; }
 #telemetria pre { margin: 0 0 6px; white-space: pre-wrap; font: inherit; }
 #telemetria canvas { width: 100%; display: block; }
